@@ -25,6 +25,9 @@ struct DockSettings: View {
     @AppStorage(DefaultsKey.dockClickHide) private var dockClickHide = false
     @AppStorage(DefaultsKey.dockClickCycleWindows) private var dockClickCycleWindows = false
     @AppStorage(DefaultsKey.spacesOrderEnabled) private var spacesOrderEnabled = false
+    @AppStorage(DefaultsKey.fullscreenGuardEnabled) private var fullscreenGuardEnabled = false
+    @AppStorage(DefaultsKey.fullscreenGuardPointerDisplay) private var fullscreenGuardPointerDisplay = false
+    @AppStorage(DefaultsKey.fullscreenGuardMissionControl) private var fullscreenGuardMissionControl = false
 
     private var pages: SettingsPageStrings { FeatureStrings.settingsPages(l10n.language) }
     private var dockPreviewEngaged: Bool { dockPreviewEnabled && AppFeature.dockPreview.isAvailable }
@@ -230,16 +233,51 @@ struct DockSettings: View {
                         SpacesOrderHold.shared.syncWithPreferences()
                     }
             }
+            fullscreenGuardRows
+        }
+    }
+
+    /// The full-screen guard rides with Spaces order: both keep the Spaces you
+    /// arranged where you put them.
+    @ViewBuilder private var fullscreenGuardRows: some View {
+        let text = FeatureStrings.fullscreenGuard(l10n.language)
+        SettingsRow(symbol: "arrow.up.left.and.arrow.down.right", title: text.enable,
+                    caption: text.enableHint) {
+            Toggle(text.enable, isOn: $fullscreenGuardEnabled)
+                .labelsHidden()
+                .onChange(of: fullscreenGuardEnabled) { _, _ in
+                    FullscreenGuardProcess.shared.syncWithPreferences()
+                }
+        }
+        if fullscreenGuardEnabled {
+            SettingsRow(symbol: "cursorarrow.rays", title: text.pointerDisplay,
+                        caption: text.pointerDisplayHint) {
+                Toggle(text.pointerDisplay, isOn: $fullscreenGuardPointerDisplay)
+                    .labelsHidden()
+                    .onChange(of: fullscreenGuardPointerDisplay) { _, _ in
+                        FullscreenGuardProcess.shared.syncWithPreferences()
+                    }
+            }
+            SettingsRow(symbol: "rectangle.3.group", title: text.missionControl,
+                        caption: text.missionControlHint) {
+                Toggle(text.missionControl, isOn: $fullscreenGuardMissionControl)
+                    .labelsHidden()
+                    .onChange(of: fullscreenGuardMissionControl) { _, _ in
+                        FullscreenGuardProcess.shared.syncWithPreferences()
+                    }
+            }
         }
     }
 
     // MARK: - State
 
     /// Dock Preview and every Dock click action work through Accessibility;
-    /// the catalog knows which of them are on right now.
+    /// the catalog knows which of them are on right now. So does the
+    /// full-screen guard's Mission Control option, which presses keys.
     private var needsAccessibility: Bool {
         FeatureVisibilitySupport.isPermissionNeeded(
             on: .dock, activeFeatures: AppFeature.activeFeatures(using: .accessibility))
+            || (FullscreenGuardProcess.isWanted && fullscreenGuardMissionControl)
     }
 
     private var dockPreviewCaption: String {

@@ -149,6 +149,9 @@ enum DefaultsKey {
     static let dockClickCycleWindows = "dockClickCycleWindows" // click the active app's Dock icon to cycle through its windows
     static let spacesOrderEnabled = "spacesOrderEnabled" // keeps macOS from rearranging Spaces by recent use (Dock mru-spaces)
     static let spacesOrderRestore = "spacesOrderRestore" // local recovery; never backed up: "absent" or "on", the mru-spaces state to put back, or "off" when there was nothing to put back
+    static let fullscreenGuardEnabled = "fullscreenGuardEnabled" // keeps other displays on their full-screen Space when Spaces change on one display (VorssaintFullscreenGuard)
+    static let fullscreenGuardPointerDisplay = "fullscreenGuardPointerDisplay" // also guard the display under the pointer (default off: leaving full screen there stays possible)
+    static let fullscreenGuardMissionControl = "fullscreenGuardMissionControl" // in Mission Control, step each display's selection back to its full-screen Space with the Dock's Move-a-Space shortcut (helper -M)
     static let spacesOrderRestartPending = "spacesOrderRestartPending" // local recovery; never backed up: "<Dock pid> <fixed|rearranging> <absent|on|off>…", the Dock process that owes the restart reading a written mru-spaces, what it runs and the values written under it
     static let middleClickEnabled = "middleClickEnabled"  // three-finger PHYSICAL click on the trackpad acts as a middle click
     static let middleClickTapFingers = "middleClickTapFingers"  // 0 = off (default); 3 or 4 = a light tap with that many fingers also middle-clicks (issue #161)
@@ -1409,6 +1412,9 @@ enum Defaults {
         DefaultsKey.dockClickHide: false,
         DefaultsKey.dockClickCycleWindows: false,
         DefaultsKey.spacesOrderEnabled: false,
+        DefaultsKey.fullscreenGuardEnabled: false,
+        DefaultsKey.fullscreenGuardPointerDisplay: false,
+        DefaultsKey.fullscreenGuardMissionControl: false,
         DefaultsKey.middleClickEnabled: false,
         DefaultsKey.middleClickTapFingers: 0,
         DefaultsKey.previewSize: "normal",

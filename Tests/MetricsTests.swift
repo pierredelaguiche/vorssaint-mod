@@ -262,7 +262,10 @@ struct MetricsTests {
                 DockAutohideHoldTests.run(suite)
                 DockPreviewFrameRestorationTests.run(suite)
             }),
-            ("spaces-order", { SpacesOrderTests.run(suite) }),
+            ("spaces-order", {
+                SpacesOrderTests.run(suite)
+                FullscreenGuardSupportTests.run(suite)
+            }),
             ("switcher", {
                 SwitcherHoverSelectionTests.run(suite)
                 SwitcherAllWindowsTests.run(suite)

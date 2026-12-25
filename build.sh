@@ -65,6 +65,9 @@ NOW_PLAYING_ADAPTER="libVorssaintNowPlaying.dylib"
 # The zig~zag add-on's native-messaging host; see Sources/ZigZagBridgeHelper.
 ZIGZAG_BRIDGE="VorssaintZigZagBridge"
 ZIGZAG_BRIDGE_ID="$APP_BUNDLE_ID.zigzag-bridge"
+# The full-screen guard's process (C, no AppKit); see Sources/FullscreenGuardHelper.
+FULLSCREEN_GUARD="VorssaintFullscreenGuard"
+FULLSCREEN_GUARD_ID="$APP_BUNDLE_ID.fullscreen-guard"
 TARGET="arm64-apple-macosx14.0"
 ENTITLEMENTS="Resources/Vorssaint.entitlements"
 LEGACY_IDENTITY="Vorssaint Utils Signing"
@@ -171,6 +174,7 @@ finalize_installed_bundle_after_child() {
     local helper="$bundle/Contents/Library/LaunchServices/$FAN_HELPER_ID"
     local adapter="$bundle/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
     local bridge="$bundle/Contents/MacOS/$ZIGZAG_BRIDGE"
+    local guard="$bundle/Contents/MacOS/$FULLSCREEN_GUARD"
     local devid
     devid="$(developer_id_identity)"
 
@@ -184,6 +188,8 @@ finalize_installed_bundle_after_child() {
             --options runtime --timestamp --identifier "$NOW_PLAYING_ADAPTER_ID" --sign "$devid" "$adapter"
         [[ -f "$bridge" ]] && codesign_with_timestamp_retry --force --strip-disallowed-xattrs \
             --options runtime --timestamp --identifier "$ZIGZAG_BRIDGE_ID" --sign "$devid" "$bridge"
+        [[ -f "$guard" ]] && codesign_with_timestamp_retry --force --strip-disallowed-xattrs \
+            --options runtime --timestamp --identifier "$FULLSCREEN_GUARD_ID" --sign "$devid" "$guard"
         codesign_with_timestamp_retry --force --strip-disallowed-xattrs --options runtime --timestamp \
             --entitlements "$bundle/Contents/Resources/Signing.entitlements" --sign "$devid" "$bundle"
     elif legacy_identity_installed; then
@@ -194,6 +200,8 @@ finalize_installed_bundle_after_child() {
             --identifier "$NOW_PLAYING_ADAPTER_ID" --sign "$LEGACY_IDENTITY" "$adapter"
         [[ -f "$bridge" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
             --identifier "$ZIGZAG_BRIDGE_ID" --sign "$LEGACY_IDENTITY" "$bridge"
+        [[ -f "$guard" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
+            --identifier "$FULLSCREEN_GUARD_ID" --sign "$LEGACY_IDENTITY" "$guard"
         /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$LEGACY_IDENTITY" "$bundle"
     else
         sign_finder_new_file_extension "$bundle" -
@@ -203,11 +211,14 @@ finalize_installed_bundle_after_child() {
             --identifier "$NOW_PLAYING_ADAPTER_ID" --sign - "$adapter"
         [[ -f "$bridge" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
             --identifier "$ZIGZAG_BRIDGE_ID" --sign - "$bridge"
+        [[ -f "$guard" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
+            --identifier "$FULLSCREEN_GUARD_ID" --sign - "$guard"
         /usr/bin/codesign --force --strip-disallowed-xattrs --sign - "$bundle"
     fi
     [[ -f "$helper" ]] && /usr/bin/codesign --verify --strict "$helper"
     [[ -f "$adapter" ]] && /usr/bin/codesign --verify --strict "$adapter"
     [[ -f "$bridge" ]] && /usr/bin/codesign --verify --strict "$bridge"
+    [[ -f "$guard" ]] && /usr/bin/codesign --verify --strict "$guard"
     /usr/bin/codesign --verify --deep --strict "$bundle"
     echo "✓ Signature ready: $bundle"
 }
@@ -494,6 +505,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/DockPreview/DockPreviewSupport.swift
         Sources/Vorssaint/Services/DockPreview/DockAutohideHold.swift
         Sources/Vorssaint/Services/SpacesOrder/SpacesOrderHold.swift
+        Sources/Vorssaint/Services/SpacesOrder/FullscreenGuardSupport.swift
+        Sources/Vorssaint/Core/FullscreenGuardStrings.swift
         Sources/Vorssaint/Services/Homebrew/HomebrewSupport.swift
         Sources/Vorssaint/Services/Homebrew/HomebrewEnvironment.swift
         Sources/Vorssaint/Services/Homebrew/HomebrewManager.swift
@@ -739,6 +752,16 @@ swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
     -o "build/$ZIGZAG_BRIDGE"
 "build/$ZIGZAG_BRIDGE" --selftest
 
+echo "▸ Compiling full-screen guard…"
+./Tests/FullscreenGuardCore/run.sh
+xcrun clang -Os -flto -std=c11 -Wall -Wextra -Werror -target "$TARGET" -isysroot "$SDK" \
+    -I Sources/FullscreenGuardCore/include \
+    Sources/FullscreenGuardCore/*.c Sources/FullscreenGuardHelper/main.c \
+    -framework CoreFoundation -framework CoreGraphics -framework ColorSync \
+    -Wl,-dead_strip -o "build/$FULLSCREEN_GUARD"
+strip -x "build/$FULLSCREEN_GUARD"
+"build/$FULLSCREEN_GUARD" --selftest
+
 echo "▸ Generating app icon…"
 # Use the same pinned SDK as the app build: the default MacOSX.sdk may be 27,
 # whose Command Line Tools copy is missing Foundation headers MakeIcon needs.
@@ -783,6 +806,7 @@ cp "build/$FAN_HELPER_ID" "$STAGE/Contents/Library/LaunchServices/$FAN_HELPER_ID
 mkdir -p "$STAGE/Contents/Frameworks"
 cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
 cp "build/$ZIGZAG_BRIDGE" "$STAGE/Contents/MacOS/$ZIGZAG_BRIDGE"
+cp "build/$FULLSCREEN_GUARD" "$STAGE/Contents/MacOS/$FULLSCREEN_GUARD"
 # A copy of Now Playing Relay (the add-on the bridge serves), so Settings can
 # show it in Finder. NOWPLAYING_RELAY_SRC overrides the sibling checkout.
 RELAY_SRC="${NOWPLAYING_RELAY_SRC:-../nowplaying-relay/src}"
@@ -924,6 +948,19 @@ codesign_zigzag_bridge() {
     fi
 }
 
+codesign_fullscreen_guard() {
+    local target="$1"
+    if [[ -n "$DEVID" ]]; then
+        codesign_with_timestamp_retry --force --strip-disallowed-xattrs --options runtime --timestamp \
+            --identifier "$FULLSCREEN_GUARD_ID" --sign "$DEVID" "$target"
+    elif legacy_identity_installed; then
+        codesign --force --strip-disallowed-xattrs --identifier "$FULLSCREEN_GUARD_ID" \
+            --sign "$LEGACY_IDENTITY" "$target"
+    else
+        codesign --force --strip-disallowed-xattrs --identifier "$FULLSCREEN_GUARD_ID" --sign - "$target"
+    fi
+}
+
 codesign_now_playing_adapter() {
     local target="$1"
     if [[ -n "$DEVID" ]]; then
@@ -943,6 +980,7 @@ sign_bundle() {
     local helper="$bundle/Contents/Library/LaunchServices/$FAN_HELPER_ID"
     local adapter="$bundle/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
     local bridge="$bundle/Contents/MacOS/$ZIGZAG_BRIDGE"
+    local guard="$bundle/Contents/MacOS/$FULLSCREEN_GUARD"
 
     if [[ -n "$DEVID" ]]; then
         echo "  signing with Developer ID (hardened runtime): $DEVID"
@@ -954,6 +992,7 @@ sign_bundle() {
     [[ -f "$helper" ]] && codesign_fan_helper "$helper"
     [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
     [[ -f "$bridge" ]] && codesign_zigzag_bridge "$bridge"
+    [[ -f "$guard" ]] && codesign_fullscreen_guard "$guard"
     codesign_app "$bundle"
 
     # If local filesystem metadata invalidates the first signature, sign once
@@ -964,12 +1003,14 @@ sign_bundle() {
         [[ -f "$helper" ]] && codesign_fan_helper "$helper"
         [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
         [[ -f "$bridge" ]] && codesign_zigzag_bridge "$bridge"
+        [[ -f "$guard" ]] && codesign_fullscreen_guard "$guard"
         codesign_app "$bundle"
     fi
     [[ -f "$executable" ]] && codesign --verify --strict "$executable"
     [[ -f "$helper" ]] && codesign --verify --strict "$helper"
     [[ -f "$adapter" ]] && codesign --verify --strict "$adapter"
     [[ -f "$bridge" ]] && codesign --verify --strict "$bridge"
+    [[ -f "$guard" ]] && codesign --verify --strict "$guard"
     codesign --verify --deep --strict "$bundle"
 }
 

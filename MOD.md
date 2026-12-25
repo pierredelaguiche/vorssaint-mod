@@ -117,8 +117,8 @@ If the mod no longer applies to a new release, or its tests fail, nothing is
 installed. Your current version keeps running, and the mod needs a small fix
 (ask an agent: "update the media-controller branch to the latest Vorssaint release").
 
-The checkout must stay in this folder and on the `media-controller` branch, because
-the build records its path.
+The checkout must stay in this folder and on the `media-controller` or
+`fullscreen-guard` branch, because the build records its path.
 
 ## Back to the official app
 
@@ -250,3 +250,64 @@ Planned, not built yet. Each one needs the matching adapter in
   messages for each site.
 - Keep the change inside the mod's own files and hooks (see *What the mod
   changes*), so `update-mod.sh` still replays it on new Vorssaint releases.
+
+## Full-screen guard (branch `fullscreen-guard`)
+
+Settings → Dock → Spaces order → **Keep full screen on other displays**.
+
+The problem: you change Spaces on one display, and macOS also pulls another
+display out of the full-screen app it was showing. With the guard on, that
+display is put straight back, within a few milliseconds of the WindowServer
+reporting the switch.
+
+- **Leaving full screen yourself.** The display under the pointer is left
+  alone, so you can still leave full screen there. **Guard the display under
+  the pointer too** removes that exception.
+- **How it runs.** The guard is a separate 55 KB C helper,
+  `Contents/MacOS/VorssaintFullscreenGuard`, with no AppKit. Vorssaint starts
+  it while the switch is on and restarts it if it exits, at most 3 times a
+  minute. The helper quits by itself when Vorssaint quits.
+- **Cost while idle.** It only wakes on WindowServer Space events, so it uses
+  no CPU when nothing happens. Only while Mission Control is open does it also
+  look, every 100 ms, whether it still is: closing it may send no event. It
+  shows about 10 MB resident, most of it shared system libraries.
+- **Safety.**
+  - It never switches a display unless the WindowServer still shows the
+    expected desktop and the full-screen Space still exists.
+  - It waits 1 s before switching the same display again.
+  - A breaker leaves a display alone for 30 s after 4 restores within 5 s,
+    which signals a fight with macOS.
+- **Mission Control.** While it is open the guard does nothing: those
+  desktops belong to Mission Control. It acts once, at your click (a press
+  and release in place, so dragging a window does not count). The display you
+  clicked keeps your choice, also with **Guard the display under the
+  pointer too** on; every other display that was in full screen
+  goes back. Only at that moment is the switch drawn: after Mission Control
+  has closed, the Dock ignores it. A listen-only mouse listener, on only
+  while Mission Control is open, catches the click; it needs no permission.
+  Clicking a display's empty desktop area is macOS's "cancel": that display
+  returns to its full-screen app, as in stock macOS. The guard does not
+  override it, since nothing it can do afterwards is reliably drawn.
+- **Keep full screen selected in Mission Control** (option). Mission Control
+  first selects each full-screen display's desktop, and its outline and
+  preview follow. With this on, the guard steps the selection back with a
+  simulated fast trackpad swipe, which the Dock finishes without its slide.
+  If the Dock has not moved within 0.8 s, the guard uses the Dock's own "Move
+  left/right a space" shortcut from then on, until it restarts. Either way the
+  Dock redraws the outline and the preview and makes the switch itself, so
+  they never disagree. Both act on the display under the pointer: that one is put back
+  at once, any other as the pointer enters it, and one the pointer never
+  visits goes back at the close as above. Each display is stepped back once
+  per opening, so a desktop you then pick stays picked. No keys are pressed
+  while a mouse button is held or after a click. Needs the two shortcuts on
+  and Accessibility for Vorssaint, both read again at each opening; the
+  pointer is never moved.
+- **Leaving full screen on purpose.** When the display under the pointer
+  leaves full screen, the guard remembers that and won't put it back later.
+- **Limits.** The restore bypasses the Dock, so only the wrong Space's
+  background animation is cut short. For a frame or two the desktop (its
+  icons) can show before full screen returns.
+- **More detail.** Design and measurements are in
+  `docs/FULLSCREEN-GUARD-ARCHITECTURES.md`; the core is in
+  `Sources/FullscreenGuardCore`, and its tests run with
+  `Tests/FullscreenGuardCore/run.sh`.

@@ -26,7 +26,7 @@ fail() { echo "✗ $1"; notify "zig~zag mod update failed" "$1"; exit 1; }
 echo "== $(date '+%Y-%m-%d %H:%M:%S') zig~zag mod update"
 branch="$(git rev-parse --abbrev-ref HEAD)"
 case "$branch" in
-    fullscreen-guard|media-controller) ;;
+    fullscreen-guard|media-controller|zigzag-mod) ;;
     *) fail "check out the fullscreen-guard or media-controller branch first" ;;
 esac
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || fail "the checkout has uncommitted changes"

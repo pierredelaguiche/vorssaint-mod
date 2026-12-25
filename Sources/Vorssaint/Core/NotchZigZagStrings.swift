@@ -11,9 +11,9 @@ struct NotchZigZagStrings {
     let title: String
     /// One line for the Features page.
     let hubDescription: String
-    /// The Settings switch.
+    /// Settings: which sites' own buttons show, one switch per site.
     let enable: String
-    /// What the switch does and what it needs.
+    /// What the switches do and what they need.
     let enableHint: String
     /// The Settings switch for the picture-in-picture button.
     let pictureInPicture: String
@@ -31,6 +31,8 @@ struct NotchZigZagStrings {
     /// The next button, and its menu of zig~zag's other next modes.
     let next: String
     let nextOptions: String
+    /// The ▾ menu of a site that keeps buttons there and has no next modes.
+    let moreOptions: String
     /// The button that opens zig~zag's map below the row, and the map itself.
     let map: String
     let mapHint: String
@@ -82,8 +84,8 @@ extension FeatureStrings {
         case .enUS: return NotchZigZagStrings(
             title: "zig~zag controls",
             hubDescription: "zig~zag’s navigation modes beside the player when zig~zag plays in Firefox or Zen, with its covers in Now Playing. Needs the free companion add-on.",
-            enable: "Show zig~zag controls",
-            enableHint: "While zig~zag plays in Firefox, Zen or another Firefox-based browser, the player shows zig~zag’s back button and its next modes. The companion add-on also puts zig~zag’s covers in Now Playing and makes the next and previous keys follow zig~zag.",
+            enable: "Site controls",
+            enableHint: "Choose the sites whose own buttons show in Dynamic Island while they play: zig~zag’s random, next modes and map, and those YouTube and SoundCloud offer. Each site must also be switched on in the add-on. With several cards, buttons show only when the cards are in one column.",
             pictureInPicture: "Picture-in-picture button",
             pictureInPictureHint: "Brings zig~zag’s tab to the front and presses the browser’s picture-in-picture shortcut (⌘⌥⇧]). Needs Accessibility.",
             back: "Back in zig~zag’s history",
@@ -96,6 +98,7 @@ extension FeatureStrings {
             random: "Explore a random track",
             next: "Next",
             nextOptions: "More next options",
+            moreOptions: "More options",
             map: "zig~zag’s map",
             mapHint: "Click a spot to sail there",
             mapLoading: "Loading the map…",
@@ -132,8 +135,8 @@ extension FeatureStrings {
         case .ptBR: return NotchZigZagStrings(
             title: "Controles do zig~zag",
             hubDescription: "Os modos de navegação do zig~zag ao lado do player quando o zig~zag toca no Firefox ou no Zen, com as capas no Reproduzindo. Requer o complemento gratuito.",
-            enable: "Mostrar controles do zig~zag",
-            enableHint: "Enquanto o zig~zag toca no Firefox, no Zen ou em outro navegador baseado no Firefox, o player mostra o botão voltar e os modos de próxima faixa do zig~zag. O complemento também coloca as capas do zig~zag no Reproduzindo e faz as teclas de próxima e anterior seguirem o zig~zag.",
+            enable: "Controles dos sites",
+            enableHint: "Escolha os sites cujos próprios botões aparecem na Dynamic Island enquanto tocam: o aleatório, os modos de próxima e o mapa do zig~zag, e os que o YouTube e o SoundCloud oferecem. Cada site também precisa estar ativado no complemento. Com vários cartões, os botões só aparecem com os cartões numa coluna.",
             pictureInPicture: "Botão de imagem sobre imagem",
             pictureInPictureHint: "Traz a aba do zig~zag para a frente e pressiona o atalho de imagem sobre imagem do navegador (⌘⌥⇧]). Requer Acessibilidade.",
             back: "Voltar no histórico do zig~zag",
@@ -146,6 +149,7 @@ extension FeatureStrings {
             random: "Explorar uma faixa aleatória",
             next: "Próxima",
             nextOptions: "Mais opções de próxima",
+            moreOptions: "Mais opções",
             map: "Mapa do zig~zag",
             mapHint: "Clique num ponto para navegar até lá",
             mapLoading: "Carregando o mapa…",
@@ -182,8 +186,8 @@ extension FeatureStrings {
         case .es: return NotchZigZagStrings(
             title: "Controles de zig~zag",
             hubDescription: "Los modos de navegación de zig~zag junto al reproductor cuando zig~zag suena en Firefox o Zen, con sus portadas en Reproduciendo. Requiere el complemento gratuito.",
-            enable: "Mostrar controles de zig~zag",
-            enableHint: "Mientras zig~zag suena en Firefox, Zen u otro navegador basado en Firefox, el reproductor muestra el botón atrás de zig~zag y sus modos de siguiente. El complemento también pone las portadas de zig~zag en Reproduciendo y hace que las teclas de siguiente y anterior sigan a zig~zag.",
+            enable: "Controles de los sitios",
+            enableHint: "Elige los sitios cuyos propios botones aparecen en Dynamic Island mientras suenan: el aleatorio, los modos de siguiente y el mapa de zig~zag, y los que ofrecen YouTube y SoundCloud. Cada sitio también debe estar activado en el complemento. Con varias tarjetas, los botones solo aparecen con las tarjetas en una columna.",
             pictureInPicture: "Botón de imagen en imagen",
             pictureInPictureHint: "Trae al frente la pestaña de zig~zag y pulsa el atajo de imagen en imagen del navegador (⌘⌥⇧]). Requiere Accesibilidad.",
             back: "Atrás en el historial de zig~zag",
@@ -196,6 +200,7 @@ extension FeatureStrings {
             random: "Explorar una pista aleatoria",
             next: "Siguiente",
             nextOptions: "Más opciones de siguiente",
+            moreOptions: "Más opciones",
             map: "Mapa de zig~zag",
             mapHint: "Haz clic en un punto para navegar hasta allí",
             mapLoading: "Cargando el mapa…",
@@ -232,8 +237,8 @@ extension FeatureStrings {
         case .sk: return NotchZigZagStrings(
             title: "Ovládanie zig~zag",
             hubDescription: "Režimy navigácie zig~zag vedľa prehrávača, keď zig~zag hrá vo Firefoxe alebo v Zene, s obalmi v Práve hrá. Vyžaduje bezplatný doplnok.",
-            enable: "Zobraziť ovládanie zig~zag",
-            enableHint: "Kým zig~zag hrá vo Firefoxe, v Zene alebo v inom prehliadači založenom na Firefoxe, prehrávač zobrazuje tlačidlo späť a režimy ďalšej skladby zig~zag. Doplnok tiež vloží obaly zig~zag do Práve hrá a nechá klávesy ďalšia a predchádzajúca riadiť zig~zag.",
+            enable: "Ovládanie webov",
+            enableHint: "Vyberte weby, ktorých vlastné tlačidlá sa zobrazia v Dynamic Island počas prehrávania: náhodný výber, režimy ďalšej skladby a mapa zig~zag a tie, ktoré ponúka YouTube a SoundCloud. Každý web musí byť zapnutý aj v doplnku. Pri viacerých kartách sa tlačidlá zobrazia, len keď sú karty v jednom stĺpci.",
             pictureInPicture: "Tlačidlo obraz v obraze",
             pictureInPictureHint: "Prenesie kartu zig~zag dopredu a stlačí skratku prehliadača pre obraz v obraze (⌘⌥⇧]). Vyžaduje Prístupnosť.",
             back: "Späť v histórii zig~zag",
@@ -246,6 +251,7 @@ extension FeatureStrings {
             random: "Preskúmať náhodnú skladbu",
             next: "Ďalšia",
             nextOptions: "Ďalšie možnosti pokračovania",
+            moreOptions: "Ďalšie možnosti",
             map: "Mapa zig~zag",
             mapHint: "Kliknutím na miesto sa tam preplavíte",
             mapLoading: "Načítava sa mapa…",
@@ -282,8 +288,8 @@ extension FeatureStrings {
         case .de: return NotchZigZagStrings(
             title: "zig~zag-Steuerung",
             hubDescription: "Die Navigationsmodi von zig~zag neben dem Player, wenn zig~zag in Firefox oder Zen läuft, mit den Covern in „Aktuelle Wiedergabe“. Benötigt das kostenlose Begleit-Add-on.",
-            enable: "zig~zag-Steuerung anzeigen",
-            enableHint: "Während zig~zag in Firefox, Zen oder einem anderen Firefox-basierten Browser läuft, zeigt der Player die Zurück-Taste und die Weiter-Modi von zig~zag. Das Add-on bringt außerdem die Cover von zig~zag in „Aktuelle Wiedergabe“ und lässt die Tasten für nächsten und vorherigen Titel zig~zag folgen.",
+            enable: "Website-Steuerung",
+            enableHint: "Wähle die Websites, deren eigene Tasten während der Wiedergabe in der Dynamic Island erscheinen: Zufall, Weiter-Modi und Karte von zig~zag sowie die von YouTube und SoundCloud. Jede Website muss auch im Add-on eingeschaltet sein. Bei mehreren Karten erscheinen die Tasten nur, wenn die Karten in einer Spalte stehen.",
             pictureInPicture: "Bild-in-Bild-Taste",
             pictureInPictureHint: "Holt den zig~zag-Tab nach vorn und drückt das Bild-in-Bild-Kürzel des Browsers (⌘⌥⇧]). Benötigt Bedienungshilfen.",
             back: "Zurück im Verlauf von zig~zag",
@@ -296,6 +302,7 @@ extension FeatureStrings {
             random: "Einen zufälligen Titel entdecken",
             next: "Weiter",
             nextOptions: "Weitere Optionen für „Weiter“",
+            moreOptions: "Weitere Optionen",
             map: "zig~zag-Karte",
             mapHint: "Klicke auf eine Stelle, um dorthin zu segeln",
             mapLoading: "Karte wird geladen …",
@@ -332,8 +339,8 @@ extension FeatureStrings {
         case .fr: return NotchZigZagStrings(
             title: "Commandes zig~zag",
             hubDescription: "Les modes de navigation de zig~zag à côté du lecteur quand zig~zag joue dans Firefox ou Zen, avec ses pochettes dans À l’écoute. Nécessite le module complémentaire gratuit.",
-            enable: "Afficher les commandes zig~zag",
-            enableHint: "Pendant que zig~zag joue dans Firefox, Zen ou un autre navigateur basé sur Firefox, le lecteur affiche le bouton retour de zig~zag et ses modes « suivant ». Le module met aussi les pochettes de zig~zag dans À l’écoute et fait suivre zig~zag aux touches suivant et précédent.",
+            enable: "Commandes des sites",
+            enableHint: "Choisissez les sites dont les propres boutons s’affichent dans Dynamic Island pendant la lecture : l’aléatoire, les modes « suivant » et la carte de zig~zag, et ceux que proposent YouTube et SoundCloud. Chaque site doit aussi être activé dans le module. Avec plusieurs cartes, les boutons n’apparaissent que si les cartes sont sur une colonne.",
             pictureInPicture: "Bouton image dans l’image",
             pictureInPictureHint: "Met l’onglet zig~zag au premier plan et presse le raccourci image dans l’image du navigateur (⌘⌥⇧]). Nécessite l’accessibilité.",
             back: "Retour dans l’historique de zig~zag",
@@ -346,6 +353,7 @@ extension FeatureStrings {
             random: "Explorer un morceau au hasard",
             next: "Suivant",
             nextOptions: "Autres options de suivant",
+            moreOptions: "Plus d’options",
             map: "Carte de zig~zag",
             mapHint: "Cliquez sur un endroit pour y naviguer",
             mapLoading: "Chargement de la carte…",
@@ -382,8 +390,8 @@ extension FeatureStrings {
         case .it: return NotchZigZagStrings(
             title: "Controlli di zig~zag",
             hubDescription: "Le modalità di navigazione di zig~zag accanto al lettore quando zig~zag suona in Firefox o Zen, con le copertine in In riproduzione. Richiede il componente aggiuntivo gratuito.",
-            enable: "Mostra i controlli di zig~zag",
-            enableHint: "Mentre zig~zag suona in Firefox, Zen o un altro browser basato su Firefox, il lettore mostra il pulsante indietro di zig~zag e le sue modalità di brano successivo. Il componente aggiuntivo porta anche le copertine di zig~zag in In riproduzione e fa seguire zig~zag ai tasti successivo e precedente.",
+            enable: "Controlli dei siti",
+            enableHint: "Scegli i siti i cui pulsanti compaiono in Dynamic Island durante la riproduzione: casuale, modalità di brano successivo e mappa di zig~zag, e quelli offerti da YouTube e SoundCloud. Ogni sito deve essere attivo anche nel componente aggiuntivo. Con più schede, i pulsanti compaiono solo con le schede in una colonna.",
             pictureInPicture: "Pulsante picture in picture",
             pictureInPictureHint: "Porta in primo piano la scheda di zig~zag e preme la scorciatoia picture in picture del browser (⌘⌥⇧]). Richiede Accessibilità.",
             back: "Indietro nella cronologia di zig~zag",
@@ -396,6 +404,7 @@ extension FeatureStrings {
             random: "Esplora un brano a caso",
             next: "Avanti",
             nextOptions: "Altre opzioni di avanti",
+            moreOptions: "Altre opzioni",
             map: "Mappa di zig~zag",
             mapHint: "Fai clic su un punto per navigare fin lì",
             mapLoading: "Caricamento della mappa…",
@@ -432,8 +441,8 @@ extension FeatureStrings {
         case .ru: return NotchZigZagStrings(
             title: "Управление zig~zag",
             hubDescription: "Режимы навигации zig~zag рядом с плеером, когда zig~zag играет в Firefox или Zen, и его обложки в «Исполняется». Нужно бесплатное дополнение.",
-            enable: "Показывать управление zig~zag",
-            enableHint: "Пока zig~zag играет в Firefox, Zen или другом браузере на основе Firefox, плеер показывает кнопку «назад» и режимы следующего трека zig~zag. Дополнение также передаёт обложки zig~zag в «Исполняется», а клавиши следующего и предыдущего трека управляют zig~zag.",
+            enable: "Кнопки сайтов",
+            enableHint: "Выберите сайты, чьи собственные кнопки видны в Dynamic Island во время воспроизведения: случайный трек, режимы следующего трека и карта zig~zag, а также кнопки YouTube и SoundCloud. Каждый сайт должен быть включён и в дополнении. Если карточек несколько, кнопки видны, только когда карточки в одну колонку.",
             pictureInPicture: "Кнопка «Картинка в картинке»",
             pictureInPictureHint: "Выводит вкладку zig~zag на передний план и нажимает сочетание браузера для режима «картинка в картинке» (⌘⌥⇧]). Нужен Универсальный доступ.",
             back: "Назад по истории zig~zag",
@@ -446,6 +455,7 @@ extension FeatureStrings {
             random: "Случайный трек",
             next: "Далее",
             nextOptions: "Другие варианты «Далее»",
+            moreOptions: "Дополнительные параметры",
             map: "Карта zig~zag",
             mapHint: "Нажмите на место, чтобы приплыть туда",
             mapLoading: "Загрузка карты…",
@@ -482,8 +492,8 @@ extension FeatureStrings {
         case .tr: return NotchZigZagStrings(
             title: "zig~zag denetimleri",
             hubDescription: "zig~zag Firefox veya Zen’de çalarken oynatıcının yanında zig~zag’in gezinme modları, Şimdi Çalıyor’da da kapakları. Ücretsiz eşlikçi eklentiyi gerektirir.",
-            enable: "zig~zag denetimlerini göster",
-            enableHint: "zig~zag Firefox, Zen veya Firefox tabanlı başka bir tarayıcıda çalarken oynatıcı, zig~zag’in geri düğmesini ve sonraki modlarını gösterir. Eklenti ayrıca zig~zag’in kapaklarını Şimdi Çalıyor’a koyar ve sonraki ile önceki tuşlarının zig~zag’i izlemesini sağlar.",
+            enable: "Site denetimleri",
+            enableHint: "Çalarken kendi düğmeleri Dynamic Island’da görünecek siteleri seçin: zig~zag’in rastgele düğmesi, sonraki modları ve haritası ile YouTube ve SoundCloud’un sundukları. Her sitenin eklentide de açık olması gerekir. Birden çok kart varken düğmeler yalnızca kartlar tek sütundayken görünür.",
             pictureInPicture: "Resim içinde resim düğmesi",
             pictureInPictureHint: "zig~zag sekmesini öne getirir ve tarayıcının resim içinde resim kısayoluna (⌘⌥⇧]) basar. Erişilebilirlik gerektirir.",
             back: "zig~zag geçmişinde geri",
@@ -496,6 +506,7 @@ extension FeatureStrings {
             random: "Rastgele bir parça keşfet",
             next: "Sonraki",
             nextOptions: "Diğer sonraki seçenekleri",
+            moreOptions: "Daha fazla seçenek",
             map: "zig~zag haritası",
             mapHint: "Oraya yelken açmak için bir noktaya tıklayın",
             mapLoading: "Harita yükleniyor…",
@@ -532,8 +543,8 @@ extension FeatureStrings {
         case .ja: return NotchZigZagStrings(
             title: "zig~zag コントロール",
             hubDescription: "zig~zag を Firefox や Zen で再生しているあいだ、プレーヤーの横に zig~zag のナビゲーションモードを表示し、再生中にジャケットも表示します。無料のコンパニオンアドオンが必要です。",
-            enable: "zig~zag コントロールを表示",
-            enableHint: "zig~zag を Firefox、Zen、またはほかの Firefox ベースのブラウザで再生しているあいだ、プレーヤーに zig~zag の戻るボタンと次へのモードを表示します。アドオンは zig~zag のジャケットを再生中に表示し、次へ・前へキーで zig~zag を操作できるようにします。",
+            enable: "サイトのコントロール",
+            enableHint: "再生中にサイト独自のボタンを Dynamic Island に表示するサイトを選びます。zig~zag のランダム、次へのモード、マップと、YouTube や SoundCloud が提供するボタンです。各サイトはアドオンでもオンにする必要があります。カードが複数あるときは、1列の場合だけボタンが表示されます。",
             pictureInPicture: "ピクチャ・イン・ピクチャボタン",
             pictureInPictureHint: "zig~zag のタブを前面に出し、ブラウザのピクチャ・イン・ピクチャのショートカット（⌘⌥⇧]）を押します。アクセシビリティが必要です。",
             back: "zig~zag の履歴で戻る",
@@ -546,6 +557,7 @@ extension FeatureStrings {
             random: "ランダムな曲を探索",
             next: "次へ",
             nextOptions: "その他の「次へ」オプション",
+            moreOptions: "その他のオプション",
             map: "zig~zag のマップ",
             mapHint: "場所をクリックしてそこへ航海",
             mapLoading: "マップを読み込み中…",
@@ -582,8 +594,8 @@ extension FeatureStrings {
         case .ko: return NotchZigZagStrings(
             title: "zig~zag 컨트롤",
             hubDescription: "zig~zag가 Firefox나 Zen에서 재생될 때 플레이어 옆에 zig~zag의 탐색 모드를 표시하고, 지금 재생 중에 커버도 표시합니다. 무료 보조 부가 기능이 필요합니다.",
-            enable: "zig~zag 컨트롤 보기",
-            enableHint: "zig~zag가 Firefox, Zen 또는 다른 Firefox 기반 브라우저에서 재생되는 동안 플레이어에 zig~zag의 뒤로 버튼과 다음 곡 모드를 표시합니다. 부가 기능은 zig~zag의 커버를 지금 재생 중에 표시하고 다음·이전 키가 zig~zag를 따르게 합니다.",
+            enable: "사이트 컨트롤",
+            enableHint: "재생 중에 고유 버튼을 Dynamic Island에 표시할 사이트를 선택합니다. zig~zag의 무작위 재생, 다음 곡 모드, 지도와 YouTube 및 SoundCloud가 제공하는 버튼입니다. 각 사이트는 부가 기능에서도 켜져 있어야 합니다. 카드가 여러 개면 한 열일 때만 버튼이 표시됩니다.",
             pictureInPicture: "PIP 버튼",
             pictureInPictureHint: "zig~zag 탭을 앞으로 가져오고 브라우저의 PIP 단축키(⌘⌥⇧])를 누릅니다. 손쉬운 사용 권한이 필요합니다.",
             back: "zig~zag 기록에서 뒤로",
@@ -596,6 +608,7 @@ extension FeatureStrings {
             random: "무작위 트랙 탐색",
             next: "다음",
             nextOptions: "다음 옵션 더 보기",
+            moreOptions: "추가 옵션",
             map: "zig~zag 지도",
             mapHint: "지점을 클릭하면 그곳으로 항해합니다",
             mapLoading: "지도를 불러오는 중…",
@@ -632,8 +645,8 @@ extension FeatureStrings {
         case .uk: return NotchZigZagStrings(
             title: "Керування zig~zag",
             hubDescription: "Режими навігації zig~zag поруч із плеєром, коли zig~zag грає у Firefox або Zen, і його обкладинки в «Відтворюється». Потрібне безкоштовне доповнення.",
-            enable: "Показувати керування zig~zag",
-            enableHint: "Поки zig~zag грає у Firefox, Zen або іншому браузері на основі Firefox, плеєр показує кнопку «назад» і режими наступного треку zig~zag. Доповнення також передає обкладинки zig~zag у «Відтворюється», а клавіші наступного й попереднього треку керують zig~zag.",
+            enable: "Кнопки сайтів",
+            enableHint: "Виберіть сайти, чиї власні кнопки видно в Dynamic Island під час відтворення: випадковий трек, режими наступного треку й мапа zig~zag, а також кнопки YouTube і SoundCloud. Кожен сайт має бути ввімкнений і в доповненні. Якщо карток кілька, кнопки видно, лише коли картки в одну колонку.",
             pictureInPicture: "Кнопка «Картинка в картинці»",
             pictureInPictureHint: "Виводить вкладку zig~zag на передній план і натискає сполучення браузера для режиму «картинка в картинці» (⌘⌥⇧]). Потрібен Універсальний доступ.",
             back: "Назад в історії zig~zag",
@@ -646,6 +659,7 @@ extension FeatureStrings {
             random: "Випадковий трек",
             next: "Далі",
             nextOptions: "Інші варіанти «Далі»",
+            moreOptions: "Більше опцій",
             map: "Мапа zig~zag",
             mapHint: "Натисніть на місце, щоб припливти туди",
             mapLoading: "Завантаження мапи…",
@@ -682,8 +696,8 @@ extension FeatureStrings {
         case .zhHans: return NotchZigZagStrings(
             title: "zig~zag 控制",
             hubDescription: "在 Firefox 或 Zen 中播放 zig~zag 时，在播放器旁显示 zig~zag 的导航模式，并在“正在播放”中显示封面。需要免费的配套附加组件。",
-            enable: "显示 zig~zag 控制",
-            enableHint: "当 zig~zag 在 Firefox、Zen 或其他基于 Firefox 的浏览器中播放时，播放器会显示 zig~zag 的返回按钮和下一首模式。附加组件还会把 zig~zag 的封面放进“正在播放”，并让下一首和上一首按键跟随 zig~zag。",
+            enable: "网站控制",
+            enableHint: "选择播放时在 Dynamic Island 中显示自有按钮的网站：zig~zag 的随机、下一首模式和地图，以及 YouTube 和 SoundCloud 提供的按钮。每个网站也必须在附加组件中开启。有多张卡片时，只有卡片排成一列才显示按钮。",
             pictureInPicture: "画中画按钮",
             pictureInPictureHint: "将 zig~zag 标签页带到前面，并按下浏览器的画中画快捷键（⌘⌥⇧]）。需要辅助功能权限。",
             back: "在 zig~zag 历史中返回",
@@ -696,6 +710,7 @@ extension FeatureStrings {
             random: "探索随机曲目",
             next: "下一首",
             nextOptions: "更多下一首选项",
+            moreOptions: "更多选项",
             map: "zig~zag 地图",
             mapHint: "点按一个位置即可航行到那里",
             mapLoading: "正在载入地图…",
@@ -732,8 +747,8 @@ extension FeatureStrings {
         case .zhTW: return NotchZigZagStrings(
             title: "zig~zag 控制",
             hubDescription: "在 Firefox 或 Zen 中播放 zig~zag 時，在播放器旁顯示 zig~zag 的導覽模式，並在「正在播放」中顯示封面。需要免費的配套附加元件。",
-            enable: "顯示 zig~zag 控制",
-            enableHint: "當 zig~zag 在 Firefox、Zen 或其他以 Firefox 為基礎的瀏覽器中播放時，播放器會顯示 zig~zag 的返回按鈕和下一首模式。附加元件也會把 zig~zag 的封面放進「正在播放」，並讓下一首和上一首按鍵跟隨 zig~zag。",
+            enable: "網站控制",
+            enableHint: "選擇播放時在 Dynamic Island 中顯示自有按鈕的網站：zig~zag 的隨機、下一首模式和地圖，以及 YouTube 和 SoundCloud 提供的按鈕。每個網站也必須在附加元件中開啟。有多張卡片時，只有卡片排成一欄才顯示按鈕。",
             pictureInPicture: "子母畫面按鈕",
             pictureInPictureHint: "將 zig~zag 分頁帶到前面，並按下瀏覽器的子母畫面快速鍵（⌘⌥⇧]）。需要輔助使用權限。",
             back: "在 zig~zag 記錄中返回",
@@ -746,6 +761,7 @@ extension FeatureStrings {
             random: "探索隨機曲目",
             next: "下一首",
             nextOptions: "更多下一首選項",
+            moreOptions: "更多選項",
             map: "zig~zag 地圖",
             mapHint: "按一下某個位置即可航行到那裡",
             mapLoading: "正在載入地圖…",
@@ -782,8 +798,8 @@ extension FeatureStrings {
         case .zhHK: return NotchZigZagStrings(
             title: "zig~zag 控制",
             hubDescription: "喺 Firefox 或 Zen 播放 zig~zag 時，喺播放器旁邊顯示 zig~zag 嘅導覽模式，並喺「正在播放」顯示封面。需要免費嘅配套附加元件。",
-            enable: "顯示 zig~zag 控制",
-            enableHint: "zig~zag 喺 Firefox、Zen 或其他以 Firefox 為基礎嘅瀏覽器播放時，播放器會顯示 zig~zag 嘅返回按鈕同下一首模式。附加元件亦會將 zig~zag 嘅封面放入「正在播放」，並令下一首同上一首按鍵跟住 zig~zag。",
+            enable: "網站控制",
+            enableHint: "選擇播放時喺 Dynamic Island 顯示自家按鈕嘅網站：zig~zag 嘅隨機、下一首模式同地圖，以及 YouTube 同 SoundCloud 提供嘅按鈕。每個網站亦要喺附加元件開啟。有多張卡片時，卡片排成一欄先會顯示按鈕。",
             pictureInPicture: "畫中畫按鈕",
             pictureInPictureHint: "將 zig~zag 分頁帶到前面，並按瀏覽器嘅畫中畫快速鍵（⌘⌥⇧]）。需要輔助使用權限。",
             back: "喺 zig~zag 記錄中返回",
@@ -796,6 +812,7 @@ extension FeatureStrings {
             random: "探索隨機曲目",
             next: "下一首",
             nextOptions: "更多下一首選項",
+            moreOptions: "更多選項",
             map: "zig~zag 地圖",
             mapHint: "按一下某個位置即可航行到那裏",
             mapLoading: "正在載入地圖…",
@@ -832,8 +849,8 @@ extension FeatureStrings {
         case .nl: return NotchZigZagStrings(
             title: "zig~zag-bediening",
             hubDescription: "De navigatiemodi van zig~zag naast de speler wanneer zig~zag in Firefox of Zen speelt, met de hoezen in Huidig onderdeel. Vereist de gratis bijbehorende add-on.",
-            enable: "Toon zig~zag-bediening",
-            enableHint: "Terwijl zig~zag speelt in Firefox, Zen of een andere browser op basis van Firefox, toont de speler de terugknop en de volgende-modi van zig~zag. De add-on zet ook de hoezen van zig~zag in Huidig onderdeel en laat de toetsen voor volgende en vorige zig~zag volgen.",
+            enable: "Bediening van sites",
+            enableHint: "Kies de sites waarvan de eigen knoppen in Dynamic Island verschijnen tijdens het afspelen: willekeurig, de volgende-modi en de kaart van zig~zag, en de knoppen die YouTube en SoundCloud bieden. Elke site moet ook in de add-on aanstaan. Bij meerdere kaarten verschijnen de knoppen alleen als de kaarten in één kolom staan.",
             pictureInPicture: "Knop voor beeld-in-beeld",
             pictureInPictureHint: "Haalt het tabblad van zig~zag naar voren en gebruikt de toetscombinatie voor beeld-in-beeld van de browser (⌘⌥⇧]). Vereist Toegankelijkheid.",
             back: "Terug in de geschiedenis van zig~zag",
@@ -846,6 +863,7 @@ extension FeatureStrings {
             random: "Ontdek een willekeurig nummer",
             next: "Volgende",
             nextOptions: "Meer opties voor volgende",
+            moreOptions: "Meer opties",
             map: "De kaart van zig~zag",
             mapHint: "Klik op een plek om erheen te varen",
             mapLoading: "Kaart laden…",
@@ -882,8 +900,8 @@ extension FeatureStrings {
         case .cs: return NotchZigZagStrings(
             title: "Ovládání zig~zag",
             hubDescription: "Režimy procházení zig~zag vedle přehrávače, když zig~zag hraje ve Firefoxu nebo Zenu, s obaly v části Právě hraje. Vyžaduje bezplatný doprovodný doplněk.",
-            enable: "Zobrazit ovládání zig~zag",
-            enableHint: "Když zig~zag hraje ve Firefoxu, Zenu nebo jiném prohlížeči založeném na Firefoxu, přehrávač zobrazí tlačítko zpět a režimy další skladby ze zig~zag. Doplněk také vkládá obaly ze zig~zag do části Právě hraje a klávesy další a předchozí pak ovládají zig~zag.",
+            enable: "Ovládání webů",
+            enableHint: "Vyberte weby, jejichž vlastní tlačítka se při přehrávání zobrazí v Dynamic Island: náhodný výběr, režimy další skladby a mapa zig~zag a ta, která nabízí YouTube a SoundCloud. Každý web musí být zapnutý i v doplňku. U více karet se tlačítka zobrazí, jen když jsou karty v jednom sloupci.",
             pictureInPicture: "Tlačítko obrazu v obraze",
             pictureInPictureHint: "Přenese panel zig~zag dopředu a stiskne zkratku prohlížeče pro obraz v obraze (⌘⌥⇧]). Vyžaduje Zpřístupnění.",
             back: "Zpět v historii zig~zag",
@@ -896,6 +914,7 @@ extension FeatureStrings {
             random: "Objevit náhodnou skladbu",
             next: "Další",
             nextOptions: "Další možnosti přechodu",
+            moreOptions: "Další možnosti",
             map: "Mapa zig~zag",
             mapHint: "Kliknutím na místo k němu doplujete",
             mapLoading: "Načítání mapy…",
@@ -932,8 +951,8 @@ extension FeatureStrings {
         case .ca: return NotchZigZagStrings(
             title: "Controls de zig~zag",
             hubDescription: "Els modes de navegació de zig~zag al costat del reproductor quan zig~zag sona al Firefox o al Zen, amb les portades a Ara sona. Necessita el complement gratuït.",
-            enable: "Mostra els controls de zig~zag",
-            enableHint: "Mentre zig~zag sona al Firefox, al Zen o en un altre navegador basat en el Firefox, el reproductor mostra el botó enrere i els modes de pista següent de zig~zag. El complement també posa les portades de zig~zag a Ara sona i fa que les tecles següent i anterior segueixin zig~zag.",
+            enable: "Controls dels llocs web",
+            enableHint: "Tria els llocs web els botons propis dels quals es mostren a la Dynamic Island mentre sonen: l’aleatori, els modes de següent i el mapa de zig~zag, i els que ofereixen YouTube i SoundCloud. Cada lloc també ha d’estar activat al complement. Amb diverses targetes, els botons només es mostren quan estan en una sola columna.",
             pictureInPicture: "Botó d’imatge sobre imatge",
             pictureInPictureHint: "Porta la pestanya de zig~zag al davant i prem la drecera d’imatge sobre imatge del navegador (⌘⌥⇧]). Necessita Accessibilitat.",
             back: "Enrere a l’historial de zig~zag",
@@ -946,6 +965,7 @@ extension FeatureStrings {
             random: "Explora una pista aleatòria",
             next: "Següent",
             nextOptions: "Més opcions de següent",
+            moreOptions: "Més opcions",
             map: "El mapa de zig~zag",
             mapHint: "Fes clic en un punt per navegar-hi",
             mapLoading: "S’està carregant el mapa…",

@@ -105,12 +105,13 @@ enum ZigZagSupport {
     }
 
     /// What pressing one of the site's buttons sends: found by its id in the
-    /// latest report (the button drawn may carry an older on/off), and
-    /// random as shuffle for an add-on from before site controls. Nil for a
-    /// button the site no longer has.
+    /// latest report (the button drawn may carry an older on/off). Random
+    /// goes as shuffle, which every add-on knows: 1.2.0 reports `controls`
+    /// but loses the button's id on its way to the page. Nil for a button
+    /// the site no longer has.
     static func siteCommand(for action: SiteAction, state: State?) -> Command? {
         guard let state, state.actions.contains(where: { $0.id == action.id }) else { return nil }
-        if action.id == SiteAction.random, !state.hasSiteControls { return .shuffle }
+        if action.id == SiteAction.random { return .shuffle }
         return .action(action.id)
     }
 
@@ -129,6 +130,8 @@ enum ZigZagSupport {
         var icon: String?
         /// On or off for a toggle (like, repeat); nil for a plain button.
         var active: Bool? = nil
+        /// Listed in the ▾ menu rather than drawn as a button.
+        var inMenu = false
 
         static func decodeList(_ value: Any?) -> [SiteAction] {
             guard let list = value as? [[String: Any]] else { return [] }
@@ -139,13 +142,39 @@ enum ZigZagSupport {
                 let symbol = (object["symbol"] as? String).flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil ? $0 : nil }
                 return SiteAction(id: id, label: String((label?.isEmpty == false ? label! : id).prefix(60)), symbol: symbol,
                                   icon: (object["icon"] as? String).flatMap(ZigZagSupport.iconDataURL),
-                                  active: object["active"] as? Bool)
+                                  active: object["active"] as? Bool, inMenu: object["menu"] as? Bool ?? false)
             }
             .prefix(maximumCount).map { $0 }
         }
 
         static func isValidID(_ id: String) -> Bool {
             !id.isEmpty && id.count <= 32 && id.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" }
+        }
+    }
+
+    /// What the row of a site's own buttons draws, for any site: what the
+    /// add-on reports, and nothing it does not. A site's next modes and map
+    /// come with the page state the add-on sends for the tab it leads with
+    /// (zig~zag's); every other tab has its buttons.
+    struct SiteControls: Equatable {
+        var canGoBack: Bool
+        var canGoNext: Bool
+        var actions: [SiteAction]
+        var hasModes = false
+        var mode: Mode?
+        var modeLabel: String?
+        var hasMap = false
+
+        var buttons: [SiteAction] { actions.filter { !$0.inMenu } }
+        var menu: [SiteAction] { actions.filter(\.inMenu) }
+
+        init(state: State) {
+            canGoBack = state.canGoBack; canGoNext = state.canGoNext; actions = state.actions
+            hasModes = state.hasModes; mode = state.mode; modeLabel = state.modeLabel; hasMap = state.hasMap
+        }
+
+        init(tab: Tab) {
+            canGoBack = tab.canGoBack; canGoNext = tab.canGoNext; actions = tab.actions
         }
     }
 
@@ -205,6 +234,8 @@ enum ZigZagSupport {
         case seek(Int, position: Double)
         /// One of the site's extra buttons, by its id.
         case action(String)
+        /// The same, on one tab of the list.
+        case tabButton(Int, String)
         /// A site ignored no more, by its name.
         case unignore(String)
 
@@ -245,6 +276,7 @@ enum ZigZagSupport {
             case .thumb(let tab, let width): return command("thumb").merging(["tab": tab, "width": width]) { $1 }
             case .seek(let tab, let position): return command("seek").merging(["tab": tab, "position": position]) { $1 }
             case .action(let id): return command("action").merging(["button": id]) { $1 }
+            case .tabButton(let tab, let id): return command("action").merging(["tab": tab, "button": id]) { $1 }
             }
         }
 
@@ -261,6 +293,9 @@ enum ZigZagSupport {
             case .seek(let id, let position):
                 guard let local = ZigZagSupport.localID(id) else { return (nil, self) }
                 return (local.slot, .seek(local.id, position: position))
+            case .tabButton(let id, let button):
+                guard let local = ZigZagSupport.localID(id) else { return (nil, self) }
+                return (local.slot, .tabButton(local.id, button))
             default: return (nil, self)
             }
         }
@@ -371,6 +406,8 @@ enum ZigZagSupport {
         /// `browserTab`, or carried over from the heard entry a page entry
         /// replaced (`replacements`).
         var browserTab: Int? = nil
+        /// The site's own buttons (the add-on's `controls` for the tab).
+        var actions: [SiteAction] = []
 
         /// A click on its picture tries picture-in-picture: every browser
         /// tab, whatever its `pip` says; never the app's own card.
@@ -409,7 +446,8 @@ enum ZigZagSupport {
                            duration: (object["duration"] as? Double).flatMap { $0.isFinite && $0 > 0 ? $0 : nil },
                            folder: Folder(object["folder"]),
                            browserTab: (object["browserTab"] as? Int).flatMap { $0 >= 0 ? $0 : nil }
-                               ?? (id >= heardBase ? id - heardBase : nil))
+                               ?? (id >= heardBase ? id - heardBase : nil),
+                           actions: SiteAction.decodeList((object["controls"] as? [String: Any])?["actions"]))
             }
         }
     }
@@ -770,6 +808,16 @@ enum ZigZagSupport {
             }
         }
 
+        /// Its own buttons in the island. zig~zag's keeps the key it had when
+        /// it was the only site with controls, so the choice made then holds.
+        var controlsKey: String {
+            switch self {
+            case .youTube: return DefaultsKey.notchSiteControlsYouTube
+            case .soundCloud: return DefaultsKey.notchSiteControlsSoundCloud
+            case .zigZag: return DefaultsKey.notchZigZagControls
+            }
+        }
+
         /// The site a tab's address (its host, as the add-on names it) is.
         init?(host: String) {
             let host = host.lowercased()
@@ -799,6 +847,27 @@ enum ZigZagSupport {
         guard let site = CardSite(host: tab.site) else { return true }
         return on(site.trackButtonsKey, in: defaults)
     }
+
+    /// Whether a tab shows a row of its site's own buttons: it reports some,
+    /// and Settings did not turn them off for its site. Not the tab zig~zag's
+    /// row already follows.
+    static func showsSiteControls(_ tab: Tab, in defaults: UserDefaults = .standard) -> Bool {
+        guard !tab.zigZag, !tab.actions.isEmpty else { return false }
+        guard let site = CardSite(host: tab.site) else { return true }
+        return on(site.controlsKey, in: defaults)
+    }
+
+    /// Whether a card carries that row: while it plays (a paused card keeps
+    /// to play and next), with the cards in one column, as for the jumps.
+    static func cardShowsSiteControls(_ tab: Tab, columns: Int, in defaults: UserDefaults = .standard) -> Bool {
+        columns == 1 && tab.playing && showsSiteControls(tab, in: defaults)
+    }
+
+    /// How many cards carry that row, which makes each one taller.
+    static func siteControlRows(_ items: [CardItem], columns: Int, in defaults: UserDefaults = .standard) -> Int {
+        items.filter { if case .tab(let tab) = $0 { return cardShowsSiteControls(tab, columns: columns, in: defaults) }; return false }.count
+    }
+
     /// Where a jump of `delta` seconds lands, `elapsed` seconds after the
     /// report: within the track, short of its very end (which would end it).
     static func skipTarget(_ tab: Tab, elapsed: TimeInterval, by delta: Double) -> Double? {
@@ -1181,7 +1250,8 @@ enum ZigZagSupport {
     /// by side in two columns, each row as tall as its taller folder).
     /// With `zigZagLast` (the map open) zig~zag's card moves below the
     /// folders, next to the map; in two columns it takes a row of its own.
-    static func listHeight(_ items: [CardItem], columns: Int, zigZagLast: Bool = false) -> CGFloat {
+    /// `siteRows` cards are taller by a row of their site's own buttons.
+    static func listHeight(_ items: [CardItem], columns: Int, zigZagLast: Bool = false, siteRows: Int = 0) -> CGFloat {
         let columns = max(1, columns)
         let ownRow = zigZagLast && columns > 1 && items.contains { !$0.isFolder && $0.isZigZag }
         let cards = items.filter { !$0.isFolder }.count - (ownRow ? 1 : 0)
@@ -1200,6 +1270,7 @@ enum ZigZagSupport {
         }
         if ownRow { blocks.append(cardHeight) }
         return blocks.reduce(0, +) + CGFloat(max(0, blocks.count - 1)) * cardGap
+            + CGFloat(siteRows) * (cardSpacing + NotchLayout.zigZagRowHeight)
     }
 
     /// The section below the transport, with one tab playing.

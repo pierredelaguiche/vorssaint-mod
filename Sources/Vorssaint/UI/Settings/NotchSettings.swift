@@ -497,7 +497,7 @@ struct NotchSettings: View {
                     }
                 }
                 .padding(.leading, settingsRowTextInset)
-                // Its options: every tab playing, and zig~zag's own controls.
+                // Its options: every tab playing, and the sites' own buttons.
                 switchRow("list.bullet.rectangle", zz.showTabs, caption: zz.showTabsHint, isOn: $browserTabs)
                     .padding(.leading, settingsRowTextInset)
                     .onChange(of: browserTabs) { ZigZagBridge.shared.syncWithPreferences() }
@@ -526,9 +526,14 @@ struct NotchSettings: View {
                         .padding(.leading, settingsRowTextInset * 3)
                     }
                 }
-                switchRow("point.topleft.down.to.point.bottomright.curvepath", zz.enable, caption: zz.enableHint, isOn: $zigZagControls)
+                // Each site's own buttons, one switch per site.
+                SettingsRow(symbol: "point.topleft.down.to.point.bottomright.curvepath", title: zz.enable,
+                            caption: zz.enableHint) { EmptyView() }
                     .padding(.leading, settingsRowTextInset)
-                    .onChange(of: zigZagControls) { ZigZagBridge.shared.syncWithPreferences() }
+                ForEach(ZigZagSupport.CardSite.allCases, id: \.self) { site in
+                    NotchSiteControlsRow(site: site)
+                        .padding(.leading, settingsRowTextInset * 2)
+                }
                 // Picture-in-picture from a cover presses the browser's shortcut.
                 if zigZagControls, !permissions.accessibility {
                     PermissionRow(kind: .accessibility).padding(.leading, settingsRowTextInset * 2)
@@ -1241,6 +1246,26 @@ private struct NotchCardButtonsRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(site.name)
+    }
+}
+
+/// zig~zag mod: whether one site's own buttons show in the island.
+private struct NotchSiteControlsRow: View {
+    let site: ZigZagSupport.CardSite
+    @AppStorage private var shown: Bool
+
+    init(site: ZigZagSupport.CardSite) {
+        self.site = site
+        _shown = AppStorage(wrappedValue: true, site.controlsKey)
+    }
+
+    var body: some View {
+        NotchSiteRow(symbol: "play.rectangle", name: site.name) {
+            Toggle(site.name, isOn: $shown)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .onChange(of: shown) { ZigZagBridge.shared.syncWithPreferences() }
+        }
     }
 }
 

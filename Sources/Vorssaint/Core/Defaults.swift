@@ -945,6 +945,10 @@ enum DefaultsKey {
     /// Its options: the list of the browser's tabs playing, and zig~zag's controls.
     static let notchBrowserTabs = "notchBrowserTabs"
     static let notchZigZagControls = "notchZigZagControls"
+    /// The same for the other sites with buttons of their own, on unless
+    /// turned off (zig~zag's switch keeps the key above).
+    static let notchSiteControlsYouTube = "notchSiteControlsYouTube"
+    static let notchSiteControlsSoundCloud = "notchSiteControlsSoundCloud"
     /// Whether the play/pause key acts on the browser tab really playing.
     static let notchBrowserPlayKey = "notchBrowserPlayKey"
     /// Whether the picture-in-picture button is offered beside zig~zag's controls.
@@ -1625,6 +1629,8 @@ enum Defaults {
         DefaultsKey.notchZigZagEnabled: true,
         DefaultsKey.notchBrowserTabs: true,
         DefaultsKey.notchZigZagControls: true,
+        DefaultsKey.notchSiteControlsYouTube: true,
+        DefaultsKey.notchSiteControlsSoundCloud: true,
         DefaultsKey.notchBrowserPlayKey: false,
         DefaultsKey.notchZigZagPictureInPicture: true,
         DefaultsKey.notchCardJumpsYouTube: true,

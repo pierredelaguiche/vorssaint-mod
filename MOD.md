@@ -91,8 +91,8 @@ sharing as is (see [Sharing](#sharing)).
    **once**, because the build is signed on this Mac and not with Vorssaint's
    certificate. Later rebuilds keep them.
 3. In Vorssaint, open **Settings → Features → Dynamic Island**, add
-   **zig~zag controls**, and make sure it is switched on in the island's Music
-   settings.
+   **Browser media**, and make sure it is switched on in the island's Music
+   settings. **Site controls** there has one switch per site.
 4. In Zen, open Now Playing Relay's **Sites…** page, tick **Connect to a Mac
    app**, and allow the permission Zen asks for.
 
@@ -140,8 +140,17 @@ and `»` and presses one by its id (`ZigZagSupport.SiteAction`,
 zig~zag's own sailboat. An add-on from before site controls still works: its
 `canShuffle` becomes the random button.
 
-Still zig~zag only, for now: the next-mode menu's families, the map, and the
-Settings item's name. They move to site controls as other sites need them.
+Every tab carries its own `controls` (`Tab.actions`), so any site's row is the
+same view (`NotchZigZagRow`, drawn from `SiteControls`): below the player for
+the tab it follows, or in the tab's card while it plays, with the cards in one
+column. A button with `menu` goes in the `▾` menu. Settings has one switch per
+site (*Site controls*); zig~zag's keeps the key it always had
+(`notchZigZagControls`).
+
+`modes` is only for a site's pick-one "what plays next" menu, since picking one
+also skips. Modes and the map come with the page the add-on leads with, which
+is zig~zag's. YouTube's and SoundCloud's adapters report no buttons yet, so
+their rows stay hidden until they do.
 
 ## How it connects
 

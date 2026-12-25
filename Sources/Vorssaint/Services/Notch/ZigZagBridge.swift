@@ -29,7 +29,12 @@ final class ZigZagBridge: ObservableObject {
     @Published private(set) var needsAddon = false
     /// Whether the island shows zig~zag's row for the song playing now.
     @Published private(set) var showsControls = false
+    /// The tab the player follows, when its site has buttons of its own to
+    /// show below the transport (zig~zag's row aside).
+    @Published private(set) var siteTab: ZigZagSupport.Tab?
     @Published private(set) var lastCommandFailed = false
+    /// The tab whose site did not take the button pressed last.
+    @Published private(set) var failedSiteTab: Int?
     /// zig~zag's map below the row: open or not, its latest snapshot, whether
     /// the add-on could take one, and the release under the pointer.
     @Published private(set) var mapOpen = false
@@ -378,17 +383,23 @@ final class ZigZagBridge: ObservableObject {
         let items = cards ? layout.items : []
         if items != cardItems { cardItems = items }
         if columns != cardColumns { cardColumns = columns }
-        let section = ZigZagSupport.Section(row: !cards && (shows || hint), cards: cards, cardsZigZag: cardsZigZag,
+        // The player alone: the buttons of the tab it follows.
+        let followed = cards || server == nil || !fresh ? nil : NotchMusicService.shared.currentTabID
+            .flatMap { id in tabs.first { $0.id == id } }.flatMap { ZigZagSupport.showsSiteControls($0) ? $0 : nil }
+        let rowChanged = (followed == nil) != (siteTab == nil)
+        if followed != siteTab { siteTab = followed }
+        let section = ZigZagSupport.Section(row: !cards && (shows || hint || followed != nil), cards: cards, cardsZigZag: cardsZigZag,
                                             cardCount: items.count, cardColumns: cards ? columns : 1,
                                             listHeight: cards ? ZigZagSupport.listHeight(items, columns: columns,
-                                                                                         zigZagLast: mapOpen && cardsZigZag) : nil,
+                                                                                         zigZagLast: mapOpen && cardsZigZag,
+                                                                                         siteRows: ZigZagSupport.siteControlRows(items, columns: columns)) : nil,
                                             wide: cards && ZigZagSupport.cardsWide(items, columns: columns))
-        let changed = shows != showsControls || hint != needsAddon || section != ZigZagSupport.section || cards != showsCards
+        let changed = rowChanged || shows != showsControls || hint != needsAddon || section != ZigZagSupport.section || cards != showsCards
         showsControls = shows
         showsCards = cards
         ZigZagSupport.section = section
         if !tabs.isEmpty { updateCardImages() }
-        if !(cards ? cardsZigZag : shows), mapOpen { closeMap() }
+        if !(cards ? cardsZigZag : shows && followed == nil), mapOpen { closeMap() }
         needsAddon = hint
         scheduleDueRefresh()
         // The row changes the island's height.
@@ -470,7 +481,7 @@ final class ZigZagBridge: ObservableObject {
 
     /// Whether the music page holds the section below the transport (one tab
     /// playing); with more, the cards take the player's place instead.
-    var showsSection: Bool { !showsCards && (showsControls || needsAddon) }
+    var showsSection: Bool { !showsCards && (showsControls || needsAddon || siteTab != nil) }
 
     /// What the play/pause key does, when it follows the tabs: only while
     /// the browser holds Now Playing and the add-on's list is fresh.
@@ -752,6 +763,15 @@ final class ZigZagBridge: ObservableObject {
     func press(_ action: ZigZagSupport.SiteAction) {
         guard let command = ZigZagSupport.siteCommand(for: action, state: state) else { return }
         send(command)
+    }
+
+    /// The same on one tab of the list; its row, not zig~zag's, shows a
+    /// button the site did not take.
+    func press(_ action: ZigZagSupport.SiteAction, tab: Int) {
+        failedSiteTab = nil
+        request(.tabButton(tab, action.id), quiet: true) { [weak self] answer in
+            if answer?["ok"] as? Bool != true { self?.failedSiteTab = tab }
+        }
     }
 
     // MARK: Map

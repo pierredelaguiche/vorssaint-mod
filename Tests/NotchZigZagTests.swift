@@ -52,6 +52,7 @@ enum NotchZigZagTests {
         suite.expect(ZigZagSupport.State.decode(long)?.title?.count == 512, "a title is capped")
 
         siteControlChecks(suite, report: report)
+        tabControlChecks(suite)
 
         suite.expect(ZigZagSupport.State.decode("nope") == nil, "a non-object is no state")
         let empty = ZigZagSupport.State.decode([String: Any]())
@@ -190,6 +191,68 @@ enum NotchZigZagTests {
         let press = ZigZagSupport.Command.action("like").message(id: UUID())
         suite.expect(press["action"] as? String == "action" && press["button"] as? String == "like",
                      "an extra button is pressed by its id")
+    }
+
+    /// INVENTED, not recorded: a list as an add-on that sends each tab's
+    /// `controls` gives it, for sites whose adapters have buttons. To be
+    /// replaced by recorded messages once those adapters exist.
+    static let inventedSiteMessage = #"{"type":"state","version":"1.3.0","tab":1,"state":{"kind":"site","site":"zig-zag.fm","title":"Song","playing":false,"canGoBack":true,"canGoNext":true,"hasPlayer":true,"mode":{"id":"community-shuffle","family":"community","label":"community"},"controls":{"version":1,"back":true,"modes":true,"map":true,"actions":[{"id":"random","label":"Explore","symbol":"sailboat","icon":null,"active":null}]}},"tabs":[{"id":1,"browserTab":11,"site":"zig-zag.fm","title":"Song","playing":false,"canPlay":true,"zigZag":true,"controls":{"version":1,"actions":[{"id":"random","label":"Explore","symbol":"sailboat","active":null}]}},{"id":2,"browserTab":12,"site":"youtube.com","title":"Video","playing":true,"canPlay":true,"canGoNext":true,"controls":{"version":1,"actions":[{"id":"autoplay","label":"Autoplay","symbol":"play.circle","active":true,"menu":true}]}},{"id":3,"browserTab":13,"site":"soundcloud.com","title":"Track","playing":true,"canPlay":true,"canGoNext":true,"canGoBack":true,"controls":{"version":1,"actions":[{"id":"like","label":"Like","symbol":"heart","active":false},{"id":"repeat","label":"Repeat","symbol":"repeat","active":true,"menu":true}]}},{"id":4,"browserTab":14,"site":"example.org","title":"Clip","playing":true,"canPlay":true,"controls":null}]}"#
+
+    /// Any site's row is drawn from what its tab reports.
+    private static func tabControlChecks(_ suite: TestSuite) {
+        guard let object = ZigZagBridgeProtocol.object(Data(inventedSiteMessage.utf8)) else {
+            return suite.expect(false, "the message reads")
+        }
+        let tabs = ZigZagSupport.Tab.decodeList(object["tabs"])
+        suite.expect(tabs.map { $0.actions.map(\.id) } == [["random"], ["autoplay"], ["like", "repeat"], []],
+                     "each tab has its own site's buttons, or none")
+        let cloud = ZigZagSupport.SiteControls(tab: tabs[2])
+        suite.expect(cloud.buttons.map(\.id) == ["like"] && cloud.menu.map(\.id) == ["repeat"] && cloud.menu.first?.active == true,
+                     "a button marked for the menu goes there, with its on/off")
+        suite.expect(cloud.canGoBack && cloud.canGoNext && !cloud.hasModes && !cloud.hasMap,
+                     "« and » as the tab reports them; no modes and no map")
+        if let state = ZigZagSupport.State.decode(object["state"]) {
+            let zigZag = ZigZagSupport.SiteControls(state: state)
+            suite.expect(zigZag.hasMap && zigZag.hasModes && zigZag.mode == .community && zigZag.modeLabel == "community"
+                         && zigZag.buttons.map(\.id) == ["random"] && zigZag.menu.isEmpty,
+                         "zig~zag keeps its map, its random button and its next modes")
+        } else { suite.expect(false, "zig~zag's state reads") }
+
+        let id = UUID()
+        let press = ZigZagSupport.Command.tabButton(3, "like").message(id: id)
+        suite.expect(press["type"] as? String == "command" && press["action"] as? String == "action"
+                     && press["tab"] as? Int == 3 && press["button"] as? String == "like", "a tab's button is pressed on that tab")
+        let routed = ZigZagSupport.Command.tabButton(10_000_003, "like").routed()
+        suite.expect(routed.slot == 1 && routed.command == .tabButton(3, "like"), "in the browser it is in, by its id there")
+
+        let old = recordedObjects().filter { $0["type"] as? String == "state" }
+            .flatMap { ZigZagSupport.Tab.decodeList($0["tabs"]) }
+        suite.expect(!old.isEmpty && old.allSatisfy { $0.actions.isEmpty && !ZigZagSupport.showsSiteControls($0) },
+                     "a recorded 1.2.0 add-on sends no tab controls: its cards stay as they were")
+
+        // One switch per site.
+        let domain = "com.vorssaint.tests.sites.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: domain) else { return suite.expect(false, "a scratch domain opens") }
+        defer { defaults.removePersistentDomain(forName: domain) }
+        typealias Site = ZigZagSupport.CardSite
+        suite.expect(tabs.map { ZigZagSupport.showsSiteControls($0, in: defaults) } == [false, true, true, false],
+                     "on unless turned off; not the tab zig~zag's row follows, nor one with no buttons")
+        defaults.set(false, forKey: Site.youTube.controlsKey)
+        suite.expect(!ZigZagSupport.showsSiteControls(tabs[1], in: defaults) && ZigZagSupport.showsSiteControls(tabs[2], in: defaults),
+                     "turned off for one site only")
+        suite.expect(Site.zigZag.controlsKey == "notchZigZagControls" && Set(Site.allCases.map(\.controlsKey)).count == 3
+                     && Site.allCases.allSatisfy { Defaults.registeredDefaults[$0.controlsKey] as? Bool == true },
+                     "zig~zag's switch keeps its saved choice under the key it had")
+
+        // Heights: a playing card in one column grows by its row.
+        let items = tabs.map(ZigZagSupport.CardItem.tab)
+        suite.expect(ZigZagSupport.siteControlRows(items, columns: 1, in: defaults) == 1
+                     && ZigZagSupport.siteControlRows(items, columns: 2, in: defaults) == 0, "rows count in one column only")
+        var paused = tabs[2]; paused.playing = false
+        suite.expect(!ZigZagSupport.cardShowsSiteControls(paused, columns: 1, in: defaults)
+                     && ZigZagSupport.showsSiteControls(paused, in: defaults), "a paused card has no row; the player alone keeps it")
+        suite.expect(ZigZagSupport.listHeight(items, columns: 1, siteRows: 1) - ZigZagSupport.listHeight(items, columns: 1)
+                     == ZigZagSupport.cardSpacing + NotchLayout.zigZagRowHeight, "the list grows by the row its card draws")
     }
 
     private static func commandChecks(_ suite: TestSuite) {
@@ -797,6 +860,12 @@ enum NotchZigZagTests {
                      "the island grows with more cards and the map, and not without cards")
         ZigZagSupport.section = savedSection; ZigZagSupport.mapShown = savedMap
 
+        if let page = try? String(contentsOfFile: "../nowplaying-relay/src/page.js", encoding: .utf8) {
+            let code = page.components(separatedBy: .newlines)
+                .map { $0.components(separatedBy: "// ")[0].lowercased() }.joined(separator: "\n")
+            suite.expect(!["youtube", "ytimg", "soundcloud", "zig-zag", "sailboat"].contains(where: code.contains),
+                         "page.js leaves the sites to their adapters")
+        }
         if let background = try? String(contentsOfFile: "../nowplaying-relay/src/background.js", encoding: .utf8),
            let media = try? String(contentsOfFile: "../nowplaying-relay/src/media.js", encoding: .utf8),
            let kit = try? String(contentsOfFile: "../nowplaying-relay/src/kit.js", encoding: .utf8),
@@ -870,7 +939,7 @@ enum NotchZigZagTests {
         for language in AppLanguage.allCases {
             let text = FeatureStrings.notchZigZag(language)
             let fields = Mirror(reflecting: text).children.compactMap { $0.value as? String }
-            suite.expect(fields.count == 49 && fields.allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
+            suite.expect(fields.count == 50 && fields.allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
                          "every zig~zag string is written in \(language.rawValue)")
         }
     }
@@ -1006,8 +1075,8 @@ enum NotchZigZagTests {
         var drawn = state!.actions[0]
         drawn.active = true
         drawn.icon = "data:image/png;base64,AAAA"
-        if case .action("random")? = ZigZagSupport.siteCommand(for: drawn, state: state) {} else {
-            suite.expect(false, "a button drawn from an older report still presses")
+        if case .shuffle? = ZigZagSupport.siteCommand(for: drawn, state: state) {} else {
+            suite.expect(false, "random goes as shuffle, which every add-on carries (1.2.0 loses a button's id)")
         }
         let gone = ZigZagSupport.SiteAction(id: "like", label: "Like")
         suite.expect(ZigZagSupport.siteCommand(for: gone, state: state) == nil, "a button the site no longer has does nothing")

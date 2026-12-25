@@ -3,13 +3,15 @@
 
 import SwiftUI
 
-/// What the mod adds below the transport with one tab playing: zig~zag's
-/// row, or the add-on hint. (Two or more tabs show NotchBrowserCards instead.)
+/// What the mod adds below the transport with one tab playing: the row of
+/// the site it plays from, or the add-on hint. (Two or more tabs show NotchBrowserCards instead.)
 struct NotchZigZagSection: View {
     @ObservedObject private var bridge = ZigZagBridge.shared
 
     var body: some View {
-        if bridge.showsControls {
+        if let tab = bridge.siteTab {
+            NotchSiteControls(tab: tab)
+        } else if bridge.showsControls {
             NotchZigZagControls()
         } else if bridge.needsAddon {
             NotchZigZagAddonHint()
@@ -96,7 +98,8 @@ struct NotchBrowserCardList: View {
         let across = columns > 1
         // In two columns the grid holds the cards alone; zig~zag's row follows it.
         let last = zigZagLast ? items.first { !$0.isFolder && $0.isZigZag } : nil
-        let listHeight = ZigZagSupport.listHeight(items, columns: columns, zigZagLast: last != nil)
+        let listHeight = ZigZagSupport.listHeight(items, columns: columns, zigZagLast: last != nil,
+                                                  siteRows: ZigZagSupport.siteControlRows(items, columns: columns))
         let grid = ZigZagSupport.Section(row: false, cards: true, cardsZigZag: zigZag != nil && !across,
                                          cardCount: items.count, cardColumns: columns, listHeight: listHeight)
         let gridColumns = Array(repeating: GridItem(.flexible(), spacing: ZigZagSupport.cardGap, alignment: .top), count: columns)
@@ -176,7 +179,9 @@ struct NotchBrowserCardList: View {
         switch item {
         case .tab(let tab):
             NotchBrowserCard(tab: tab, image: images[tab.id], reportedAt: reportedAt, text: text,
-                             controls: tab.zigZag ? controls : nil, skips: columns == 1 && ZigZagSupport.showsJumps(tab),
+                             controls: tab.zigZag ? controls
+                                : ZigZagSupport.cardShowsSiteControls(tab, columns: columns) ? AnyView(NotchSiteControls(tab: tab)) : nil,
+                             skips: columns == 1 && ZigZagSupport.showsJumps(tab),
                              trackButtons: ZigZagSupport.showsTrackButtons(tab),
                              action: { action(tab.id, $0) }, pictureInPicture: { pictureInPicture(tab.id) },
                              seek: { seek(tab.id, $0) })
@@ -461,7 +466,7 @@ private struct NotchBrowserCard: View {
                     // A playing card has the player's controls; a paused one
                     // keeps to play (and next).
                     if trackButtons && tab.playing && tab.canGoBack {
-                        cardButton("backward.fill", text.back) { action(.back) }
+                        cardButton("backward.fill", backTitle) { action(.back) }
                     }
                     if skips {
                         cardButton("gobackward.10", text.skipBack) { jump(by: -ZigZagSupport.skipSeconds) }
@@ -489,6 +494,11 @@ private struct NotchBrowserCard: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(.white.opacity(tab.playing ? 0.14 : 0.05), lineWidth: 1)
         }
+    }
+
+    /// zig~zag goes back in its history; other sites to their previous track.
+    private var backTitle: String {
+        tab.zigZag ? text.back : FeatureStrings.radialMenu(L10n.shared.language).mediaPrevious
     }
 
     /// The bar moves on between reports while the tab plays; a stream with
@@ -616,7 +626,7 @@ struct NotchZigZagControls: View {
 
     var body: some View {
         NotchZigZagRow(
-            model: .init(state: bridge.state, failed: bridge.lastCommandFailed, pictureInPicture: pictureInPicture && !compact && bridge.canPictureInPicture(tab: nil),
+            model: .init(controls: bridge.state.map(ZigZagSupport.SiteControls.init(state:)), failed: bridge.lastCommandFailed, pictureInPicture: pictureInPicture && !compact && bridge.canPictureInPicture(tab: nil),
                          mapOpen: bridge.mapOpen, mapImage: bridge.mapImage, mapFailed: bridge.mapFailed,
                          mapView: bridge.mapView, mapDetail: bridge.mapDetail.map { ($0.image, $0.region) },
                          mapBoat: bridge.mapBoat, mapShift: bridge.mapShift, mapPreview: bridge.mapPreview, mapVoyage: bridge.mapVoyage,
@@ -632,10 +642,32 @@ struct NotchZigZagControls: View {
     }
 }
 
-/// The row itself, drawn from plain values so it can be previewed.
+/// Any other tab's row: the buttons its site has, as the add-on reports
+/// them, pressed on that tab.
+struct NotchSiteControls: View {
+    let tab: ZigZagSupport.Tab
+    @ObservedObject private var bridge = ZigZagBridge.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        NotchZigZagRow(
+            model: .init(controls: .init(tab: tab), siteName: ZigZagSupport.CardSite(host: tab.site)?.name ?? tab.site,
+                         failed: bridge.failedSiteTab == tab.id, compact: true),
+            text: FeatureStrings.notchZigZag(l10n.language),
+            actions: .init(back: { bridge.tab(tab.id, .back) }, press: { bridge.press($0, tab: tab.id) },
+                           next: { bridge.tab(tab.id, .next) }))
+    }
+}
+
+/// The row itself, for any site, drawn from plain values so it can be
+/// previewed: «, the site's buttons, », a ▾ menu (its next modes and the
+/// buttons it keeps there), and its map.
 struct NotchZigZagRow: View {
     struct Model {
-        var state: ZigZagSupport.State?
+        /// Nil until the add-on answers.
+        var controls: ZigZagSupport.SiteControls?
+        /// The site, when it is not zig~zag, whose words the row has.
+        var siteName: String?
         var failed = false
         var pictureInPicture = true
         var mapOpen = false
@@ -682,23 +714,24 @@ struct NotchZigZagRow: View {
     let actions: Actions
 
     var body: some View {
-        let state = model.state
+        let state = model.controls
         VStack(spacing: NotchLayout.rowSpacing) {
             if !model.mapOnly {
             HStack(spacing: 6) {
                 // Only what zig~zag offers now (a boat party offers less).
                 NotchZigZagGroup {
                     if state?.canGoBack != false {
-                        NotchZigZagSegment(symbol: "chevron.backward.2", title: text.back, action: actions.back)
+                        NotchZigZagSegment(symbol: "chevron.backward.2",
+                                           title: backTitle, action: actions.back)
                         NotchZigZagGroupDivider()
                     }
                     // The site's extra buttons (zig~zag's random, with its own
                     // sailboat drawn from its page). Before the add-on answers,
                     // a sailboat symbol holds random's place.
                     if let state {
-                        ForEach(state.actions) { action in
+                        ForEach(state.buttons) { action in
                             NotchZigZagSegment(symbol: action.symbol ?? "circle", image: actionImage(action),
-                                               title: action.id == ZigZagSupport.SiteAction.random ? text.random : action.label,
+                                               title: isRandom(action) ? text.random : action.label,
                                                selected: action.active == true, action: { actions.press(action) })
                             NotchZigZagGroupDivider()
                         }
@@ -723,31 +756,48 @@ struct NotchZigZagRow: View {
         }
         .foregroundStyle(model.failed ? .orange : .white)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(text.title)
+        .accessibilityLabel(model.siteName ?? text.title)
+    }
+
+    /// zig~zag goes back in its history; other sites to their previous track.
+    private var backTitle: String {
+        model.siteName == nil ? text.back : FeatureStrings.radialMenu(L10n.shared.language).mediaPrevious
+    }
+
+    /// zig~zag's own random button, which has the app's words for it.
+    private func isRandom(_ action: ZigZagSupport.SiteAction) -> Bool {
+        model.siteName == nil && action.id == ZigZagSupport.SiteAction.random
     }
 
     /// A site's own icon for a button; random falls back to zig~zag's sailboat.
     private func actionImage(_ action: ZigZagSupport.SiteAction) -> NSImage? {
-        model.actionIcons[action.id] ?? (action.id == ZigZagSupport.SiteAction.random ? model.shuffleIcon : nil)
+        model.actionIcons[action.id] ?? (isRandom(action) ? model.shuffleIcon : nil)
     }
 
     /// » with the mode it follows, as zig~zag's own button reads, then ▾ with
-    /// the other modes. Signed out, zig~zag has no modes and no ▾.
+    /// the other modes and the buttons the site keeps in a menu. Signed out,
+    /// zig~zag has neither, and no ▾.
     @ViewBuilder
-    private func nextSegment(state: ZigZagSupport.State?) -> some View {
+    private func nextSegment(state: ZigZagSupport.SiteControls?) -> some View {
         let label = state?.modeLabel
         let canNext = state?.canGoNext != false
         if canNext {
             NotchZigZagSegment(symbol: "chevron.forward.2", title: [text.next, label].compactMap { $0 }.joined(separator: ": "),
                                label: state?.hasModes == true ? label : nil, emphasized: true, action: actions.next)
         }
-        if state?.hasModes == true {
+        let modes = state?.hasModes == true
+        let menu = (state?.menu ?? []).map { action in
+            NotchMenuItem(title: action.label, checked: action.active == true, symbol: action.symbol) { actions.press(action) }
+        }
+        if modes || !menu.isEmpty {
             if canNext { NotchZigZagGroupDivider() }
-            NotchMenuButton(title: text.nextOptions, items: ZigZagSupport.Mode.allCases.map { mode in
+            let title = modes ? text.nextOptions : text.moreOptions
+            let more = modes && !menu.isEmpty ? [NotchMenuItem.separator] + menu : menu
+            NotchMenuButton(title: title, items: (modes ? ZigZagSupport.Mode.allCases : []).map { mode in
                 NotchMenuItem(title: mode.help(text), checked: state?.mode == mode, symbol: mode.symbolName) {
                     actions.choose(mode)
                 }
-            }, cornerRadius: 9, load: { done in
+            } + more, cornerRadius: 9, load: !modes ? nil : { done in
                 actions.loadModes { rows in
                     guard let rows, !rows.isEmpty else { done(nil); return }
                     done(rows.map { row in
@@ -756,7 +806,7 @@ struct NotchZigZagRow: View {
                         return NotchMenuItem(title: row.family?.help(text) ?? row.label, checked: current,
                                              symbol: row.family?.symbolName ?? "arrow.triangle.branch",
                                              enabled: !row.disabled) { actions.chooseRow(row) }
-                    })
+                    } + more)
                 }
             }) {
                 Image(systemName: "chevron.down")
@@ -765,7 +815,7 @@ struct NotchZigZagRow: View {
                     .frame(width: 22, height: 28)
                     .contentShape(Rectangle())
             }
-            .help(text.nextOptions)
+            .help(title)
         }
     }
 }

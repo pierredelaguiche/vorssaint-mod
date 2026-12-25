@@ -1,0 +1,243 @@
+commit aef2797c282eeba0c2c75a43e83d0c699e473585
+Author: NewName contributors <newname@users.noreply.github.com>
+Date:   Thu Dec 10 18:24:20 2026 +0100
+
+    chore(fork): rebrand as NewName, an unofficial Vorssaint fork
+    
+    Per upstream TRADEMARKS.md: own name, icon, bundle identifiers
+    (io.github.newname[.dev]), self-signed identity (NewName Local
+    Signing), and no update feed unless NEWNAME_REPOSITORY is set at
+    build time. Hosted sharing/feedback (upstream servers) are disabled,
+    official installs are never renamed or removed, and the mechanical
+    part is scripted in Tools/fork-rebrand.py so it can be re-applied
+    after merging upstream.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/Sources/Vorssaint/Core/AppInfo.swift b/Sources/Vorssaint/Core/AppInfo.swift
+index 72b278c4..c537bf2b 100644
+--- a/Sources/Vorssaint/Core/AppInfo.swift
++++ b/Sources/Vorssaint/Core/AppInfo.swift
+@@ -4,14 +4,37 @@
+ import Foundation
+ 
+ /// Static identity of the app, shared by UI, notifications and tooling.
++///
++/// NewName is an unofficial fork of Vorssaint. It uses its own name, bundle
++/// identifier, signing identity and update feed, as upstream's TRADEMARKS.md
++/// asks, and never talks to services run by the Vorssaint maintainer.
+ enum AppInfo {
+-    static let name = "Vorssaint"
+-    static let copyright = "© 2026 Vorssaint"
+-    static let websiteURL = URL(string: "https://vorssaint.com")!
+-    static let repositoryURL = URL(string: "https://github.com/vorssaint/vorssaint-utils")!
+-    static let coffeeURL = URL(string: "https://buymeacoffee.com/vorssaint")!
+-    static let discordURL = URL(string: "https://discord.gg/M6BwWH4BJp")!
+-    static let socialURL = URL(string: "https://x.com/vorssaint")!
++    static let name = "NewName"
++    static let copyright = "© 2026 NewName contributors · based on Vorssaint (GPL-3.0-or-later)"
++    /// The fork's own repository, stamped by build.sh from `NEWNAME_REPOSITORY`
++    /// (owner/name); upstream's repository otherwise, which the fork credits.
++    static var repositoryURL: URL {
++        updateRepository.flatMap { URL(string: "https://github.com/\($0)") } ?? upstreamRepositoryURL
++    }
++    static let upstreamRepositoryURL = URL(string: "https://github.com/vorssaint/vorssaint-utils")!
++    static var websiteURL: URL { repositoryURL }
++    /// Support links point at the project page: the fork has no donation or chat channel of its own.
++    static var coffeeURL: URL { repositoryURL }
++    static var discordURL: URL { repositoryURL }
++    static var socialURL: URL { repositoryURL }
++
++    /// The GitHub "owner/name" whose releases feed updates. Empty unless a
++    /// maintainer builds with `NEWNAME_REPOSITORY`, so a local build never
++    /// updates itself from anyone's releases.
++    static var updateRepository: String? {
++        let value = (Bundle.main.object(forInfoDictionaryKey: "NewNameRepository") as? String ?? "")
++            .trimmingCharacters(in: .whitespacesAndNewlines)
++        return value.range(of: #"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil ? value : nil
++    }
++
++    /// Hosted sharing and feedback belong to the official app's servers. The
++    /// fork ships without them; `.invalid` never resolves, so nothing is sent.
++    static let unconfiguredServiceURL = URL(string: "https://service-not-configured.invalid")!
+ 
+     /// The bundle version. The fallback only applies to the bare binary
+     /// (e.g. `--selftest`), never the shipped app, which reads its Info.plist.
+diff --git a/Tools/setup-signing.sh b/Tools/setup-signing.sh
+index 39b728f2..b242f4ff 100755
+--- a/Tools/setup-signing.sh
++++ b/Tools/setup-signing.sh
+@@ -2,16 +2,13 @@
+ # SPDX-License-Identifier: GPL-3.0-or-later
+ # Copyright (C) 2026 Vorssaint
+ 
+-# Creates a stable, self-signed code-signing identity named "Vorssaint Utils
++# Creates a stable, self-signed code-signing identity named "NewName Local
+ # Signing" in a dedicated keychain. build.sh uses it automatically, giving every
+ # build the same code signature — so macOS keeps granted permissions
+-# (Accessibility, Screen Recording) across updates instead of re-prompting.
++# (Accessibility, Screen Recording) across rebuilds instead of re-prompting.
+ #
+-# This identity name keeps its original "Vorssaint Utils Signing" on purpose: it
+-# is the lookup key build.sh matches, and the released app's designated
+-# requirement is pinned to this exact certificate. Renaming it would change that
+-# requirement and drop every user's granted permissions. The name lives only in
+-# the keychain and codesign output, never in anything the app shows.
++# NewName is an unofficial fork: it never signs with upstream's identity, so its
++# permissions and keychain stay separate from an installed official Vorssaint.
+ #
+ # Free, offline, and idempotent (re-running is a no-op once a working identity exists).
+ # It does NOT replace Apple notarization: downloaded builds still show Gatekeeper's
+@@ -21,9 +18,9 @@
+ # Run this only to get the same permission-preserving behavior for local builds.
+ set -euo pipefail
+ 
+-IDENTITY="Vorssaint Utils Signing"
+-KC="$HOME/Library/Keychains/vorssaint-signing.keychain-db"
+-KCPASS="vorssaint-signing"
++IDENTITY="NewName Local Signing"
++KC="$HOME/Library/Keychains/newname-signing.keychain-db"
++KCPASS="newname-signing"
+ 
+ # A find-identity listing also names certificates codesign then rejects, and -v
+ # excludes every self-signed one; ask codesign itself with a throwaway copy.
+@@ -48,7 +45,7 @@ WORK="$(mktemp -d)"
+ trap 'rm -rf "$WORK"' EXIT
+ 
+ openssl req -x509 -newkey rsa:2048 -keyout "$WORK/key.pem" -out "$WORK/cert.pem" -days 3650 -nodes \
+-    -subj "/CN=$IDENTITY/O=Vorssaint" \
++    -subj "/CN=$IDENTITY/O=NewName" \
+     -addext "keyUsage=critical,digitalSignature" \
+     -addext "extendedKeyUsage=critical,codeSigning" \
+     -addext "basicConstraints=critical,CA:false" 2>/dev/null
+diff --git a/build.sh b/build.sh
+index 84020e6f..d8130d50 100755
+--- a/build.sh
++++ b/build.sh
+@@ -2,7 +2,7 @@
+ # SPDX-License-Identifier: GPL-3.0-or-later
+ # Copyright (C) 2026 Vorssaint
+ 
+-# Builds Vorssaint, assembles the .app bundle, signs it and (with --install)
++# Builds NewName (an unofficial fork of Vorssaint), assembles the .app bundle, signs it and (with --install)
+ # installs it into /Applications.
+ #
+ # The bundle is staged in a temporary directory outside ~/Documents: folders synced
+@@ -26,7 +26,7 @@ trap cleanup EXIT
+ # into the build sweeps like any other ending.
+ trap 'exit 1' INT TERM HUP
+ 
+-# Flags: --dev builds the local-only "Vorssaint (Developer)" variant (its own
++# Flags: --dev builds the local-only "NewName (Developer)" variant (its own
+ # bundle id, so it coexists with the official app); --install puts it in /Applications.
+ DEV=0
+ INSTALL=0
+@@ -43,16 +43,16 @@ for arg in "$@"; do
+ done
+ 
+ if (( DEV )); then
+-    APP_NAME="Vorssaint (Developer)"
+-    EXECUTABLE="VorssaintDeveloper"
+-    APP_BUNDLE_ID="com.vorssaint.utils.dev"
++    APP_NAME="NewName (Developer)"
++    EXECUTABLE="NewNameDeveloper"
++    APP_BUNDLE_ID="io.github.newname.dev"
+     BUILD_VARIANT_FLAGS=(-D VORSSAINT_DEVELOPMENT)
+     APP_OPTIMIZATION_FLAGS=(-Onone)
+     BUILD_CONFIGURATION="debug"
+ else
+-    APP_NAME="Vorssaint"
+-    EXECUTABLE="Vorssaint"
+-    APP_BUNDLE_ID="com.vorssaint.utils"
++    APP_NAME="NewName"
++    EXECUTABLE="NewName"
++    APP_BUNDLE_ID="io.github.newname"
+     BUILD_VARIANT_FLAGS=()
+     APP_OPTIMIZATION_FLAGS=(-O)
+     BUILD_CONFIGURATION="release"
+@@ -64,7 +64,8 @@ NOW_PLAYING_ADAPTER_ID="$APP_BUNDLE_ID.now-playing"
+ NOW_PLAYING_ADAPTER="libVorssaintNowPlaying.dylib"
+ TARGET="arm64-apple-macosx14.0"
+ ENTITLEMENTS="Resources/Vorssaint.entitlements"
+-LEGACY_IDENTITY="Vorssaint Utils Signing"
++# The fork signs with its own self-signed identity, never upstream's.
++LEGACY_IDENTITY="NewName Local Signing"
+ 
+ developer_id_identity() {
+     security find-identity -v -p codesigning 2>/dev/null \
+@@ -80,8 +81,8 @@ legacy_identity_installed() {
+     local probe signed=1
+     # A locked keychain still lists its identities but cannot sign with them,
+     # and this one is locked after every reboot; unlock it before asking.
+-    security unlock-keychain -p vorssaint-signing \
+-        "$HOME/Library/Keychains/vorssaint-signing.keychain-db" 2>/dev/null || true
++    security unlock-keychain -p newname-signing \
++        "$HOME/Library/Keychains/newname-signing.keychain-db" 2>/dev/null || true
+     probe="$(mktemp)"
+     cp /bin/echo "$probe"
+     /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$LEGACY_IDENTITY" "$probe" \
+@@ -755,9 +756,16 @@ mkdir -p "$STAGE/Contents/Frameworks"
+ cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
+ cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
+ cp Resources/agent-prices.json "$STAGE/Contents/Resources/agent-prices.json"
+-cp Resources/com.vorssaint.utils.fan-control.plist \
++cp Resources/io.github.newname.fan-control.plist \
+     "$STAGE/Contents/Library/LaunchDaemons/$FAN_HELPER_ID.plist"
+ cp Resources/Info.plist "$STAGE/Contents/Info.plist"
++# The fork's own GitHub "owner/name" (optional). It feeds the update check and
++# the project links; without it the app never checks anyone's releases.
++if [[ -n "${NEWNAME_REPOSITORY:-}" ]]; then
++    [[ "$NEWNAME_REPOSITORY" =~ '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' ]] \
++        || { echo "NEWNAME_REPOSITORY must look like owner/name" >&2; exit 1; }
++    /usr/libexec/PlistBuddy -c "Add :NewNameRepository string $NEWNAME_REPOSITORY" "$STAGE/Contents/Info.plist"
++fi
+ FINDER_EXTENSION="$STAGE/Contents/PlugIns/VorssaintFinderNewFile.appex"
+ mkdir -p "$FINDER_EXTENSION/Contents/MacOS" "$FINDER_EXTENSION/Contents/Resources"
+ cp build/VorssaintFinderNewFile "$FINDER_EXTENSION/Contents/MacOS/"
+@@ -776,14 +784,14 @@ if (( DEV )); then
+     # official app, with its own permissions, preferences and login item.
+     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $APP_BUNDLE_ID" "$STAGE/Contents/Info.plist"
+     /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLName $APP_BUNDLE_ID.finder-new-file" "$STAGE/Contents/Info.plist"
+-    /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLSchemes:0 vorssaint-dev-new-file" "$STAGE/Contents/Info.plist"
++    /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLSchemes:0 newname-dev-new-file" "$STAGE/Contents/Info.plist"
+     /usr/libexec/PlistBuddy -c "Set :CFBundleName $APP_NAME" "$STAGE/Contents/Info.plist"
+     /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $APP_NAME" "$STAGE/Contents/Info.plist"
+     /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $EXECUTABLE" "$STAGE/Contents/Info.plist"
+     FAN_PLIST="$STAGE/Contents/Library/LaunchDaemons/$FAN_HELPER_ID.plist"
+     /usr/libexec/PlistBuddy -c "Set :Label $FAN_HELPER_ID" "$FAN_PLIST"
+     /usr/libexec/PlistBuddy -c "Set :BundleProgram Contents/Library/LaunchServices/$FAN_HELPER_ID" "$FAN_PLIST"
+-    /usr/libexec/PlistBuddy -c "Delete :MachServices:com.vorssaint.utils.fan-control" "$FAN_PLIST"
++    /usr/libexec/PlistBuddy -c "Delete :MachServices:io.github.newname.fan-control" "$FAN_PLIST"
+     /usr/libexec/PlistBuddy -c "Add :MachServices:$FAN_HELPER_ID bool true" "$FAN_PLIST"
+     # Stamp the source commit + build time so the running dev app shows (in About)
+     # exactly which code it was compiled from. Lets you verify it matches HEAD before
+@@ -830,7 +838,7 @@ xattr -c -r "$STAGE" 2>/dev/null || true
+ #      notarization), the app's entitlements and a secure timestamp. Gives a
+ #      stable, team-based designated requirement, so permissions persist across
+ #      updates AND Gatekeeper shows no "unverified developer" warning.
+-#   2. "Vorssaint Utils Signing" — the legacy stable self-signed identity, kept
++#   2. "NewName Local Signing" — the stable self-signed identity, kept
+ #      as a fallback so contributors without a Developer ID still get a constant
+ #      designated requirement across their local builds.
+ #   3. Ad-hoc — fresh clone with no identity at all.
+@@ -1000,18 +1008,8 @@ fi
+ if (( INSTALL )); then
+     echo "▸ Installing into /Applications…"
+     stop_process "$EXECUTABLE"
+-    # Only an official install replaces the pre-rename official apps. The
+-    # Developer variant must coexist with them just as it does with Vorssaint.
+-    if (( ! DEV )); then
+-        for legacy in "Vorss:Vorss" "Vorssaint Utils:VorssaintUtils"; do
+-            name="${legacy%%:*}"; proc="${legacy##*:}"
+-            if [[ -d "/Applications/$name.app" ]]; then
+-                stop_process "$proc"
+-                rm -rf "/Applications/$name.app"
+-                echo "  (legacy $name.app removed)"
+-            fi
+-        done
+-    fi
++    # NewName never touches Vorssaint's own installs (current or legacy
++    # names): the fork coexists with the official app.
+     INSTALL_DEST="/Applications/$APP_NAME.app"
+     rm -rf "$INSTALL_DEST"
+     ditto --noextattr --noqtn "$STAGE" "$INSTALL_DEST"

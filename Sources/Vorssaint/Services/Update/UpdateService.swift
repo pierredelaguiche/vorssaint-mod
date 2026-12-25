@@ -207,6 +207,10 @@ final class UpdateService: ObservableObject {
 
     func downloadAndInstall() {
         if AppInfo.isDeveloperBuild { return }  // never replace the local dev build over itself
+        // zig~zag mod: rebuild the mod on the new release instead of installing
+        // the official app over it.
+        if case let .available(version) = state, ZigZagModUpdate.start(version: version) { return }
+        if ZigZagModUpdate.start(version: nil) { return }
         guard let downloadURL else { return }
         // Pre-flight BEFORE spending the download: a translocated app or one
         // running from a read-only volume (the mounted DMG) can never be

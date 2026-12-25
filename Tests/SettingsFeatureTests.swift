@@ -196,8 +196,8 @@ enum SettingsFeatureTests {
         defaults.set(true, forKey: DefaultsKey.notchCloseOnPointerExit)
         suite.expect(pages(of: editor.closeTime) == [.notch], "enabling pointer-exit closing offers its delay")
         defaults.set(true, forKey: DefaultsKey.notchOpenOnHover)
-        suite.expect(pages(of: editor.closeOnPointerExit).isEmpty && pages(of: editor.closeTime).isEmpty,
-                     "hover mode hides click-only options even with the preference saved")
+        suite.expect(pages(of: editor.closeOnPointerExit) == [.notch] && pages(of: editor.closeTime) == [.notch],
+                     "hover mode offers pointer-exit closing and its delay too")
         defaults.removeObject(forKey: DefaultsKey.notchCloseOnPointerExit)
         defaults.removeObject(forKey: DefaultsKey.notchOpenOnHover)
 

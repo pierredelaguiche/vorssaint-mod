@@ -750,10 +750,8 @@ struct NotchSettings: View {
                 if hover || (hideInFullscreen && hoverInFullscreen) {
                     hoverDelayControl
                 }
-                if !hover {
-                    switchRow("cursorarrow", editor.closeOnPointerExit, isOn: $closeOnPointerExit)
-                }
-                if (hover || (hideInFullscreen && hoverInFullscreen)) && hoverExpand || !hover && closeOnPointerExit {
+                switchRow("cursorarrow", editor.closeOnPointerExit, isOn: $closeOnPointerExit)
+                if (hover || (hideInFullscreen && hoverInFullscreen)) && hoverExpand || closeOnPointerExit {
                     closeDelayControl
                 }
                 switchRow("keyboard", l10n.s.quickToolShortcutToggle, isOn: $shortcutEnabled)

@@ -537,9 +537,10 @@ final class NotchService: ObservableObject {
             : UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover)
     }
 
+    /// Applies in every opening mode: a click on a page of an island opened by
+    /// hover would otherwise keep it open despite the preference.
     private var closesAfterClick: Bool {
-        !UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover)
-            && UserDefaults.standard.bool(forKey: DefaultsKey.notchCloseOnPointerExit)
+        UserDefaults.standard.bool(forKey: DefaultsKey.notchCloseOnPointerExit)
     }
 
     /// Out of sight at rest, the island has no window for the pointer to

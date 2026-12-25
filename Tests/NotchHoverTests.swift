@@ -1126,23 +1126,25 @@ enum NotchHoverTests {
         suite.expect(switchedMode.hoverWork != nil, "leaving in click mode schedules a close")
         UserDefaults.standard.enabled = true
         DispatchQueue.main.advance(1)
-        suite.expect(switchedMode.hoverWork == nil && switchedMode.closures == 0,
-                     "switching to hover mode lets a pending click close finish without collapsing")
+        suite.expect(switchedMode.hoverWork == nil && switchedMode.closures == 1,
+                     "switching to hover mode keeps a pending click close")
 
-        func enterAgain() {
-            NSEvent.mouseLocation = CGPoint(x: switchedMode.geometry.screen.midX, y: switchedMode.geometry.screen.maxY)
-            switchedMode.hover(true)
+        // A click on a page takes the keyboard and ends the hover opening.
+        for physical in [false, true] {
+            for enabled in [false, true] {
+                let paged = fixture(physical: physical)
+                UserDefaults.standard.closeAfterClick = enabled
+                paged.hover(true)
+                DispatchQueue.main.advance(0.26)
+                suite.expect(paged.expanded && paged.openedByHover, "hover opens the island before a page is chosen")
+                paged.open(.music, takeFocus: true)
+                paged.hover(true)
+                leave(paged)
+                DispatchQueue.main.advance(1)
+                suite.expect(paged.closures == (enabled ? 1 : 0),
+                             "a page chosen in a hover-opened island closes on departure only with the option enabled")
+            }
         }
-
-        enterAgain()
-        leave(switchedMode)
-        suite.expect(switchedMode.hoverWork == nil, "a direct opening in hover mode does not schedule a click close")
-
-        UserDefaults.standard.enabled = false
-        enterAgain()
-        leave(switchedMode)
-        DispatchQueue.main.advance(1)
-        suite.expect(switchedMode.closures == 1, "returning to click mode restores the saved close preference")
 
         let changedClosing = fixture()
         changedClosing.hover(true)

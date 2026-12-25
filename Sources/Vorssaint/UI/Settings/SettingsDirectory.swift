@@ -319,17 +319,16 @@ enum SettingsDirectory {
                   feature: .monitorPower, notch: .activity, when: tintedBattery),
             .init([notchLowBattery.earlyThreshold], feature: .monitorPower, notch: .activity,
                   when: tintedBattery && state.on(DefaultsKey.notchLowBatteryEarly)),
-            .init([notchEditor.behavior, notchEditor.opening, s.quickToolShortcutToggle,
+            .init([notchEditor.behavior, notchEditor.opening, notchEditor.closeOnPointerExit, s.quickToolShortcutToggle,
                    FeatureStrings.notchGestures(language).title, notch.hapticFeedback, notchEditor.reopening,
                    notchEditor.openActivity, notch.display, notch.hideInFullscreen, notchEditor.destinations,
                    notch.panel, notch.tools, notch.files, notch.captures, notchEditor.privacy, notch.showInCaptures,
                    notchEditor.hideMenuBarIcon], notch: .behavior),
             .init([notchEditor.hiddenShowsActivity], notch: .behavior, when: hover && state.on(DefaultsKey.notchHideUntilHover)),
             .init([notchEditor.activationTime], notch: .behavior, when: hoverDelay),
-            .init([notchEditor.closeOnPointerExit], notch: .behavior, when: !hover),
             .init([notchEditor.closeTime], notch: .behavior,
                   when: (hoverDelay && state.on(DefaultsKey.notchHoverExpands))
-                      || (!hover && state.on(DefaultsKey.notchCloseOnPointerExit))),
+                      || state.on(DefaultsKey.notchCloseOnPointerExit)),
             .init([notch.hoverInFullscreen], notch: .behavior, when: hideFullscreen),
         ] + [AppFeature.screenshot, .screenRecorder, .screenOCR, .colorPicker].map {
             SettingsSearchTerms([notch.captureActivity], feature: $0, notch: .module(.captures))

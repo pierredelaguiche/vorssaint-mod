@@ -239,10 +239,9 @@ macOS's own Control Center keeps its own choice; no app can change it.
 
 ## Roadmap
 
-Everything planned for YouTube, YouTube Music and SoundCloud is built. Still to
-be confirmed by hand in Zen (the add-on's README, *Roadmap*, has the sites'
-own list):
+Everything planned for YouTube, YouTube Music and SoundCloud is built and was
+checked by hand in Zen on 2026-12-26, picture-in-picture with Zen on another
+Space included. Still open:
 
-- picture-in-picture with the browser on another Space, with the add-on's
-  select-only `focus` (the app's half is tested in Zen);
-- the translations of the new strings, by someone who speaks each language.
+- the translations of the new strings, checked by someone who speaks each
+  language.

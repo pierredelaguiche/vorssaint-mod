@@ -10,7 +10,7 @@ struct NotchZigZagSection: View {
 
     var body: some View {
         if let tab = bridge.siteTab {
-            NotchSiteControls(tab: tab)
+            NotchSiteControls(tab: tab, notesAd: true)
         } else if bridge.showsControls {
             NotchZigZagControls()
         } else if bridge.needsAddon {
@@ -260,7 +260,7 @@ private struct NotchBrowserFolderCard: View {
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.8))
                         .lineLimit(1)
-                    Text(tab.site)
+                    Text(tab.siteTitle)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.white.opacity(0.4))
                         .lineLimit(1)
@@ -450,17 +450,20 @@ private struct NotchBrowserCard: View {
                                 .foregroundStyle(.white.opacity(tab.playing ? 0.95 : 0.75))
                                 .lineLimit(1)
                         }
-                        Text([tab.artist, tab.site].compactMap { $0 }.joined(separator: " · "))
-                            .font(.system(size: 11))
-                            .foregroundStyle(.white.opacity(0.5))
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            if tab.ad { NotchAdBadge(text: text.adPlaying) }
+                            Text([tab.artist, tab.album, tab.siteTitle].compactMap { $0 }.joined(separator: " · "))
+                                .font(.system(size: 11))
+                                .foregroundStyle(.white.opacity(0.5))
+                                .lineLimit(1)
+                        }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(text.showTab)
-                .accessibilityLabel([title, tab.artist].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityLabel([title, tab.artist, tab.ad ? text.adPlaying : nil].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityHint(text.showTab)
                 HStack(spacing: 2) {
                     // A playing card has the player's controls; a paused one
@@ -480,6 +483,7 @@ private struct NotchBrowserCard: View {
                     if trackButtons && tab.canGoNext {
                         cardButton("forward.fill", text.next) { action(.next) }
                     }
+                    if !ZigZagSupport.cardMenu(tab).isEmpty { NotchSiteMenu(tab: tab) }
                 }
             }
             .frame(height: ZigZagSupport.cardThumbHeight)
@@ -563,10 +567,15 @@ private struct NotchBrowserCard: View {
             .frame(width: width, height: ZigZagSupport.cardThumbHeight)
             .overlay {
                 if let image, image.size.width >= 96 {
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fill)
+                    let picture = Image(nsImage: image).resizable().interpolation(.high)
+                    if image.size.width < image.size.height * 1.2 {
+                        // A square cover whole, over a blur of itself, so a
+                        // song's card lines up with a video's.
+                        picture.aspectRatio(contentMode: .fill).blur(radius: 8).opacity(0.55)
+                            .overlay { picture.aspectRatio(contentMode: .fit).frame(height: ZigZagSupport.cardThumbHeight) }
+                    } else {
+                        picture.aspectRatio(contentMode: .fill)
+                    }
                 } else if let image {
                     Image(nsImage: image)
                         .resizable()
@@ -649,13 +658,69 @@ struct NotchSiteControls: View {
     @ObservedObject private var bridge = ZigZagBridge.shared
     @ObservedObject private var l10n = L10n.shared
 
+    /// In the player, which has no card to say an ad plays.
+    var notesAd = false
+
     var body: some View {
         NotchZigZagRow(
-            model: .init(controls: .init(tab: tab), siteName: ZigZagSupport.CardSite(host: tab.site)?.name ?? tab.site,
+            model: .init(controls: .init(tab: tab), siteName: tab.siteTitle, adPlaying: notesAd && tab.ad,
                          failed: bridge.failedSiteTab == tab.id, compact: true),
             text: FeatureStrings.notchZigZag(l10n.language),
-            actions: .init(back: { bridge.tab(tab.id, .back) }, press: { bridge.press($0, tab: tab.id) },
-                           next: { bridge.tab(tab.id, .next) }))
+            actions: .init(press: { bridge.press($0, tab: tab.id) }))
+    }
+}
+
+/// The ▾ on a card whose site keeps all its buttons in a menu.
+private struct NotchSiteMenu: View {
+    let tab: ZigZagSupport.Tab
+    @ObservedObject private var bridge = ZigZagBridge.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let title = FeatureStrings.notchZigZag(l10n.language).moreOptions
+        NotchMenuButton(title: title, items: ZigZagSupport.cardMenu(tab).map { action in
+            NotchMenuItem(title: action.title(l10n.language), checked: action.active == true, symbol: action.symbol) {
+                bridge.press(action, tab: tab.id)
+            }
+        }, cornerRadius: 9) {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(bridge.failedSiteTab == tab.id ? .orange : .white.opacity(0.7))
+                .frame(width: 26, height: 30)
+                .contentShape(Rectangle())
+        }
+        .help(title)
+    }
+}
+
+/// Says an ad plays over the track a card or the player names.
+private struct NotchAdBadge: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.black.opacity(0.85))
+            .lineLimit(1)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(.yellow.opacity(0.85), in: Capsule())
+            .fixedSize()
+    }
+}
+
+extension ZigZagSupport.SiteAction {
+    /// The app's words for the buttons many sites share; else the site's own
+    /// label (YouTube's loop says there what a press does next).
+    func title(_ language: AppLanguage) -> String {
+        let text = FeatureStrings.notchZigZag(language)
+        switch id {
+        case "like": return text.like
+        case "repeat": return text.repeatTracks
+        case "autoplay": return text.autoplay
+        case "shuffle": return FeatureStrings.notchMusicExtras(language).shuffle
+        default: return label
+        }
     }
 }
 
@@ -668,6 +733,7 @@ struct NotchZigZagRow: View {
         var controls: ZigZagSupport.SiteControls?
         /// The site, when it is not zig~zag, whose words the row has.
         var siteName: String?
+        var adPlaying = false
         var failed = false
         var pictureInPicture = true
         var mapOpen = false
@@ -719,7 +785,7 @@ struct NotchZigZagRow: View {
             if !model.mapOnly {
             HStack(spacing: 6) {
                 // Only what zig~zag offers now (a boat party offers less).
-                NotchZigZagGroup {
+                NotchZigZagGroup(failed: model.failed) {
                     if state?.canGoBack != false {
                         NotchZigZagSegment(symbol: "chevron.backward.2",
                                            title: backTitle, action: actions.back)
@@ -731,9 +797,10 @@ struct NotchZigZagRow: View {
                     if let state {
                         ForEach(state.buttons) { action in
                             NotchZigZagSegment(symbol: action.symbol ?? "circle", image: actionImage(action),
-                                               title: isRandom(action) ? text.random : action.label,
+                                               title: isRandom(action) ? text.random : action.title(L10n.shared.language),
                                                selected: action.active == true, action: { actions.press(action) })
-                            NotchZigZagGroupDivider()
+                            // zig~zag's » follows; other sites' toggles part by their fill.
+                            if model.siteName == nil { NotchZigZagGroupDivider() }
                         }
                     } else {
                         NotchZigZagSegment(symbol: "sailboat", image: model.shuffleIcon, title: text.random, action: actions.shuffle)
@@ -742,6 +809,7 @@ struct NotchZigZagRow: View {
                     nextSegment(state: state)
                 }
                 Spacer(minLength: model.compact ? 2 : 4)
+                if model.adPlaying { NotchAdBadge(text: text.adPlaying) }
                 if state?.hasMap != false {
                     NotchIconButton(symbol: "map", title: text.map, selected: model.mapOpen, action: actions.toggleMap)
                 }
@@ -787,10 +855,10 @@ struct NotchZigZagRow: View {
         }
         let modes = state?.hasModes == true
         let menu = (state?.menu ?? []).map { action in
-            NotchMenuItem(title: action.label, checked: action.active == true, symbol: action.symbol) { actions.press(action) }
+            NotchMenuItem(title: action.title(L10n.shared.language), checked: action.active == true, symbol: action.symbol) { actions.press(action) }
         }
         if modes || !menu.isEmpty {
-            if canNext { NotchZigZagGroupDivider() }
+            if canNext || (model.siteName != nil && state?.buttons.isEmpty == false) { NotchZigZagGroupDivider() }
             let title = modes ? text.nextOptions : text.moreOptions
             let more = modes && !menu.isEmpty ? [NotchMenuItem.separator] + menu : menu
             NotchMenuButton(title: title, items: (modes ? ZigZagSupport.Mode.allCases : []).map { mode in
@@ -809,11 +877,17 @@ struct NotchZigZagRow: View {
                     } + more)
                 }
             }) {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .frame(width: 22, height: 28)
-                    .contentShape(Rectangle())
+                HStack(spacing: 5) {
+                    // Alone in the group, the ▾ says what it opens.
+                    if !canNext, state?.buttons.isEmpty == true {
+                        Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                    }
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(.white.opacity(0.6))
+                .padding(.horizontal, 6)
+                .frame(minWidth: 22, minHeight: 28, maxHeight: 28)
+                .contentShape(Rectangle())
             }
             .help(title)
         }
@@ -823,6 +897,8 @@ struct NotchZigZagRow: View {
 /// One rounded group of buttons with hairlines between them, as zig~zag
 /// groups its player's buttons.
 private struct NotchZigZagGroup<Content: View>: View {
+    /// The site did not take the last press.
+    var failed = false
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -831,7 +907,7 @@ private struct NotchZigZagGroup<Content: View>: View {
             .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(.white.opacity(0.06), lineWidth: 1)
+                    .strokeBorder(failed ? Color.orange : .white.opacity(0.06), lineWidth: 1)
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
@@ -882,6 +958,8 @@ private struct NotchZigZagSegment: View {
             }
             .padding(.horizontal, label == nil ? 0 : 9)
             .frame(minWidth: 34, maxHeight: .infinity)
+            // On shows by shape too, not by colour alone.
+            .background(.white.opacity(selected ? 0.12 : 0))
             .contentShape(Rectangle())
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 0, lifts: false))

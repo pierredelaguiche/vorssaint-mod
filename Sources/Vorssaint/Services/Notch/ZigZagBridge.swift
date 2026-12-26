@@ -551,7 +551,7 @@ final class ZigZagBridge: ObservableObject {
         var images: [Int: NSImage] = [:]
         if appCard != nil, let cover = NotchMusicService.shared.systemArtwork { images[ZigZagSupport.appCardID] = cover }
         for tab in tabs {
-            if let frame = frames[tab.id] { images[tab.id] = frame; continue }
+            if let frame = frames[tab.id], !tab.prefersCover { images[tab.id] = frame; continue }
             for url in [tab.artwork, tab.icon].compactMap({ $0 }) {
                 if let image = imageCache.object(forKey: url as NSURL) { images[tab.id] = image; break }
                 if let failed = failedImages[url], Date().timeIntervalSince(failed) < 120 { continue }
@@ -581,7 +581,8 @@ final class ZigZagBridge: ObservableObject {
                     return
                 }
                 bridge.imageCache.setObject(image, forKey: url as NSURL)
-                if bridge.showsCards { bridge.updateCardImages() }
+                // For the player of a lone tab too, not only the cards.
+                if !bridge.tabs.isEmpty { bridge.updateCardImages() }
             }
         }.resume()
     }
@@ -607,7 +608,7 @@ final class ZigZagBridge: ObservableObject {
     private func refreshFrames() {
         guard showsCards else { return }
         let width = Int(240 * (NSScreen.main?.backingScaleFactor ?? 2))
-        for tab in tabs where tab.hasVideo && !tab.zigZag {
+        for tab in tabs where tab.hasVideo && !tab.zigZag && !tab.prefersCover {
             if let failed = frameFailures[tab.id], Date().timeIntervalSince(failed) < 30 { continue }
             request(.thumb(tab.id, width: min(480, width)), quiet: true) { [weak self] answer in
                 guard let self else { return }
@@ -770,7 +771,11 @@ final class ZigZagBridge: ObservableObject {
     func press(_ action: ZigZagSupport.SiteAction, tab: Int) {
         failedSiteTab = nil
         request(.tabButton(tab, action.id), quiet: true) { [weak self] answer in
-            if answer?["ok"] as? Bool != true { self?.failedSiteTab = tab }
+            guard answer?["ok"] as? Bool != true else { return }
+            self?.failedSiteTab = tab
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                if self?.failedSiteTab == tab { self?.failedSiteTab = nil }
+            }
         }
     }
 
@@ -1129,11 +1134,10 @@ final class ZigZagBridge: ObservableObject {
 
     /// Firefox and Zen give pages no picture-in-picture API, only a
     /// shortcut, ⌘⌥⇧], that takes the video of the tab in front. So, on a
-    /// click on a cover or a card's picture, and only then: the add-on shows
-    /// the tab (selects it and focuses its window), the browser comes
-    /// forward for the app to press the shortcut, which posting a key to
-    /// another app needs Accessibility for, and the app the person was on
-    /// comes back.
+    /// click on a cover or a card's picture, and only then: the add-on
+    /// selects the tab and the app presses the shortcut (posting a key to
+    /// another app needs Accessibility), with the browser left in the
+    /// background and on its Space (`giveKeys`).
     func pictureInPicture() { pictureInPicture(tab: nil) }
 
     /// Whether a click can take a tab (else zig~zag's) to
@@ -1175,7 +1179,9 @@ final class ZigZagBridge: ObservableObject {
               !pictureInPictureBusy else { return }
         guard AXIsProcessTrusted() else { Permissions.shared.requestAccessibility(); return }
         pictureInPictureBusy = true
-        // Where the person is: they go back there once the video floats.
+        // To find its window by; and where the person is, if the browser
+        // has to come forward after all.
+        let title = tab.flatMap { id in tabs.first { $0.id == id }?.title } ?? state?.title
         let before = NSWorkspace.shared.frontmostApplication.flatMap { $0.processIdentifier == getpid() ? nil : $0 }
         send(command) { [weak self] ok in
             guard let self else { return }
@@ -1184,12 +1190,14 @@ final class ZigZagBridge: ObservableObject {
                 return
             }
             let known = Self.windows(of: app)
-            // Only the browser's front window, not all of them.
-            Self.bringForward(app, allWindows: false)
-            Self.pressPictureInPictureShortcut(in: app, tries: 20) { pressed in
-                Self.awaitPictureInPicture(of: app, besides: known, tries: pressed ? 30 : 0) { window in
+            Self.giveKeys(to: app, title: title) { ready, borrowed in
+                if ready { Self.pressPictureInPictureShortcut(in: app) }
+                Self.awaitPictureInPicture(of: app, besides: known, tries: ready ? 30 : 0) { window in
                     if let window { Self.placePictureInPicture(window, tries: 6, lastSize: nil) }
-                    if let before, before.processIdentifier != app.processIdentifier {
+                    let inFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
+                    if let borrowed, !inFront {
+                        SpaceWindowBridge.endLentKeys(of: borrowed, ownerPID: app.processIdentifier)
+                    } else if inFront, let before, before.processIdentifier != app.processIdentifier {
                         Self.bringForward(before, allWindows: false)
                     }
                     self.pictureInPictureBusy = false
@@ -1198,23 +1206,47 @@ final class ZigZagBridge: ObservableObject {
         }
     }
 
-    /// The shortcut goes only to the browser, once it is in front (never to
-    /// whatever else is, which would beep). False when it never came.
-    private static func pressPictureInPictureShortcut(in app: NSRunningApplication, tries: Int,
-                                                      then done: @escaping (Bool) -> Void) {
-        guard tries > 0 else { done(false); return }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                pressPictureInPictureShortcut(in: app, tries: tries - 1, then: done)
-            }
+    /// Gets the browser to take the shortcut. In the background it stays
+    /// there, on its Space: its window only gets the keys for a moment
+    /// (`borrowed`), as the window switcher's focus without raising does,
+    /// less the step that activates the app. Only when the window cannot be
+    /// told does the browser come forward, which can slide to its Space.
+    private static func giveKeys(to app: NSRunningApplication, title: String?,
+                                 then done: @escaping (_ ready: Bool, _ borrowed: CGWindowID?) -> Void) {
+        let pid = app.processIdentifier
+        let inFront = { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
+        if !inFront(), !app.isHidden, let window = backgroundWindow(of: pid, title: title),
+           SpaceWindowBridge.lendKeys(to: window, ownerPID: pid) {
+            // A moment for the browser to give its focused frame the keys.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { done(true, window) }
             return
         }
-        // A moment for the browser to give its focused frame the keys.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else { done(false); return }
-            pressPictureInPictureShortcut()
-            done(true)
+        if !inFront() { bringForward(app, allWindows: false) }
+        func wait(_ tries: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                if inFront() || tries == 0 { done(inFront(), nil) } else { wait(tries - 1) }
+            }
         }
+        wait(8)
+    }
+
+    /// The browser window with the tab, on whatever Space it is: the only
+    /// one, else the only one titled as the tab (which macOS tells only with
+    /// Screen Recording).
+    private static func backgroundWindow(of pid: pid_t, title: String?) -> CGWindowID? {
+        let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let windows = list.compactMap { entry -> (id: CGWindowID, title: String)? in
+            guard entry[kCGWindowOwnerPID as String] as? pid_t == pid, entry[kCGWindowLayer as String] as? Int == 0,
+                  let id = entry[kCGWindowNumber as String] as? CGWindowID,
+                  let bounds = entry[kCGWindowBounds as String] as? [String: CGFloat],
+                  (bounds["Height"] ?? 0) > 100, !SpaceWindowBridge.spaces(of: id).isEmpty,
+                  SpaceWindowBridge.isMinimized(id) != true else { return nil }
+            return (id, entry[kCGWindowName as String] as? String ?? "")
+        }
+        if windows.count == 1 { return windows[0].id }
+        guard let title, !title.isEmpty else { return nil }
+        let named = windows.filter { $0.title.contains(title) }
+        return named.count == 1 ? named[0].id : nil
     }
 
     private static func windows(of app: NSRunningApplication) -> [AXUIElement] {
@@ -1282,14 +1314,15 @@ final class ZigZagBridge: ObservableObject {
         }
     }
 
-    private static func pressPictureInPictureShortcut() {
+    /// To the browser alone, wherever the person is typing.
+    private static func pressPictureInPictureShortcut(in app: NSRunningApplication) {
         let source = CGEventSource(stateID: .hidSystemState)
         let key = CGKeyCode(kVK_ANSI_RightBracket)
         let flags: CGEventFlags = [.maskCommand, .maskAlternate, .maskShift]
         for down in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down)
             event?.flags = flags
-            event?.post(tap: .cghidEventTap)
+            event?.postToPid(app.processIdentifier)
         }
     }
 

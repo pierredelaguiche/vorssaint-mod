@@ -53,6 +53,7 @@ enum NotchZigZagTests {
 
         siteControlChecks(suite, report: report)
         tabControlChecks(suite)
+        siteChecks(suite)
 
         suite.expect(ZigZagSupport.State.decode("nope") == nil, "a non-object is no state")
         let empty = ZigZagSupport.State.decode([String: Any]())
@@ -198,6 +199,51 @@ enum NotchZigZagTests {
     /// replaced by recorded messages once those adapters exist.
     static let inventedSiteMessage = #"{"type":"state","version":"1.3.0","tab":1,"state":{"kind":"site","site":"zig-zag.fm","title":"Song","playing":false,"canGoBack":true,"canGoNext":true,"hasPlayer":true,"mode":{"id":"community-shuffle","family":"community","label":"community"},"controls":{"version":1,"back":true,"modes":true,"map":true,"actions":[{"id":"random","label":"Explore","symbol":"sailboat","icon":null,"active":null}]}},"tabs":[{"id":1,"browserTab":11,"site":"zig-zag.fm","title":"Song","playing":false,"canPlay":true,"zigZag":true,"controls":{"version":1,"actions":[{"id":"random","label":"Explore","symbol":"sailboat","active":null}]}},{"id":2,"browserTab":12,"site":"youtube.com","title":"Video","playing":true,"canPlay":true,"canGoNext":true,"controls":{"version":1,"actions":[{"id":"autoplay","label":"Autoplay","symbol":"play.circle","active":true,"menu":true}]}},{"id":3,"browserTab":13,"site":"soundcloud.com","title":"Track","playing":true,"canPlay":true,"canGoNext":true,"canGoBack":true,"controls":{"version":1,"actions":[{"id":"like","label":"Like","symbol":"heart","active":false},{"id":"repeat","label":"Repeat","symbol":"repeat","active":true,"menu":true}]}},{"id":4,"browserTab":14,"site":"example.org","title":"Clip","playing":true,"canPlay":true,"controls":null}]}"#
 
+    /// COMPOSED BY HAND, not recorded: titles, covers, labels and states as
+    /// youtube.com, music.youtube.com and soundcloud.com showed them signed out
+    /// on 2026-12-25, in the shape the 1.3.0 add-on's background script gives a
+    /// tab. The like on YouTube Music and the avatar cover are invented.
+    static let composedSiteTabs = #"[{"id":1,"browserTab":21,"site":"youtube.com","title":"Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)","artist":"Rick Astley","album":null,"playing":true,"canPlay":true,"canGoNext":true,"canGoBack":true,"hasVideo":true,"artwork":"https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg","position":12.5,"duration":213.1,"controls":{"version":1,"actions":[{"id":"loop","label":"Turn off loop","symbol":"repeat","active":null,"menu":true},{"id":"shuffle","label":"Shuffle playlist","symbol":"shuffle","active":true,"menu":true}]}},{"id":2,"browserTab":22,"site":"youtube.com","title":"Me at the zoo","artist":"jawed","album":null,"ad":true,"playing":true,"canPlay":true,"canGoNext":true,"hasVideo":true,"artwork":"https://i.ytimg.com/vi/jNQXAC9IVRw/mqdefault.jpg","position":null,"duration":null,"controls":{"version":1,"actions":[{"id":"autoplay","label":"Autoplay","symbol":"play.circle","active":true,"menu":true}]}},{"id":3,"browserTab":23,"site":"music.youtube.com","title":"Never Gonna Give You Up","artist":"Rick Astley","album":"Whenever You Need Somebody","playing":true,"canPlay":true,"canGoNext":true,"canGoBack":true,"hasVideo":true,"artwork":"https://yt3.googleusercontent.com/cover=w544-h544-l90-rj","position":3,"duration":214,"controls":{"version":1,"actions":[{"id":"like","label":"Like","symbol":"heart.fill","active":true},{"id":"shuffle","label":"Shuffle","symbol":"shuffle","active":null},{"id":"repeat","label":"Repeat","symbol":"repeat.1","active":true}]}},{"id":4,"browserTab":24,"site":"soundcloud.com","title":"Flickermood","artist":"Forss","album":null,"playing":true,"canPlay":true,"canGoNext":true,"canGoBack":true,"hasVideo":false,"artwork":"https://i1.sndcdn.com/avatars-000000000001-abcdef-t500x500.jpg","position":92.5,"duration":213.9,"controls":{"version":1,"actions":[{"id":"like","label":"Like","symbol":"heart","active":false},{"id":"shuffle","label":"Shuffle","symbol":"shuffle","active":false},{"id":"repeat","label":"Repeat","symbol":"repeat","active":false}]}}]"#
+
+    /// YouTube, YouTube Music and SoundCloud, from what their adapters send.
+    private static func siteChecks(_ suite: TestSuite) {
+        let tabs = ZigZagSupport.Tab.decodeList(try? JSONSerialization.jsonObject(with: Data(composedSiteTabs.utf8)))
+        guard tabs.count == 4 else { return suite.expect(false, "the four tabs read") }
+        let video = tabs[0], ad = tabs[1], song = tabs[2], cloud = tabs[3]
+        let domain = "com.vorssaint.tests.sitecards.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: domain) else { return suite.expect(false, "a scratch domain opens") }
+        defer { defaults.removePersistentDomain(forName: domain) }
+
+        suite.expect(ZigZagSupport.cardMenu(video, in: defaults).map(\.id) == ["loop", "shuffle"]
+                     && !ZigZagSupport.cardShowsSiteControls(video, columns: 1, in: defaults),
+                     "YouTube's switches are one menu on the card, with no row")
+        suite.expect(video.actions.first?.active == nil && video.actions.first?.label == "Turn off loop",
+                     "loop keeps YouTube's words for what a press does next, and claims no on/off")
+        for tab in [song, cloud] {
+            suite.expect(ZigZagSupport.cardShowsSiteControls(tab, columns: 1, in: defaults)
+                         && ZigZagSupport.SiteControls(tab: tab).buttons.map(\.id) == ["like", "shuffle", "repeat"]
+                         && ZigZagSupport.cardMenu(tab, in: defaults).isEmpty, "\(tab.siteTitle) has a row of like, shuffle and repeat")
+        }
+        suite.expect(song.actions.last?.symbol == "repeat.1" && song.actions.last?.active == true, "repeat one shows as such")
+        suite.expect(ad.ad && ad.title == "Me at the zoo" && ad.duration == nil && !ZigZagSupport.showsJumps(ad, in: defaults),
+                     "during an ad the card names the video, and offers no place to seek to")
+        suite.expect(!video.ad && !video.prefersCover && ad.prefersCover && song.prefersCover,
+                     "a video shows its frame; an ad and a song their cover")
+        suite.expect(song.album == "Whenever You Need Somebody"
+                     && ZigZagSupport.playback(of: song, bundle: nil, pid: 1, at: Date()).track.album == song.album,
+                     "the album reaches the card and the player")
+        suite.expect(tabs.map(\.siteTitle) == ["YouTube", "YouTube", "YouTube Music", "SoundCloud"], "cards name the site")
+        suite.expect(cloud.artwork?.absoluteString.contains("avatars-") == true && cloud.position == 92.5,
+                     "SoundCloud: the uploader's picture stands in for a cover, and the bar has a place to seek")
+        defaults.set(false, forKey: ZigZagSupport.CardSite.youTube.controlsKey)
+        suite.expect(ZigZagSupport.cardMenu(video, in: defaults).isEmpty
+                     && !ZigZagSupport.cardShowsSiteControls(song, columns: 1, in: defaults)
+                     && ZigZagSupport.cardShowsSiteControls(cloud, columns: 1, in: defaults),
+                     "YouTube's switch covers YouTube Music, and no other site")
+        var paused = video; paused.playing = false
+        suite.expect(ZigZagSupport.cardMenu(paused, in: defaults).isEmpty, "a paused card keeps to play and next")
+    }
+
     /// Any site's row is drawn from what its tab reports.
     private static func tabControlChecks(_ suite: TestSuite) {
         guard let object = ZigZagBridgeProtocol.object(Data(inventedSiteMessage.utf8)) else {
@@ -209,8 +255,8 @@ enum NotchZigZagTests {
         let cloud = ZigZagSupport.SiteControls(tab: tabs[2])
         suite.expect(cloud.buttons.map(\.id) == ["like"] && cloud.menu.map(\.id) == ["repeat"] && cloud.menu.first?.active == true,
                      "a button marked for the menu goes there, with its on/off")
-        suite.expect(cloud.canGoBack && cloud.canGoNext && !cloud.hasModes && !cloud.hasMap,
-                     "« and » as the tab reports them; no modes and no map")
+        suite.expect(tabs[2].canGoBack && tabs[2].canGoNext && !cloud.canGoBack && !cloud.canGoNext && !cloud.hasModes && !cloud.hasMap,
+                     "previous and next stay with the card's transport, not twice; no modes and no map")
         if let state = ZigZagSupport.State.decode(object["state"]) {
             let zigZag = ZigZagSupport.SiteControls(state: state)
             suite.expect(zigZag.hasMap && zigZag.hasModes && zigZag.mode == .community && zigZag.modeLabel == "community"
@@ -798,15 +844,18 @@ enum NotchZigZagTests {
         let decoded = ZigZagSupport.Tab.decodeList([["id": 1, "site": "a", "canGoBack": true], ["id": 2, "site": "b"]])
         suite.expect(decoded.map(\.canGoBack) == [true, false], "a tab's \"previous\" comes from the add-on, off when unsaid")
         suite.expect(ZigZagSupport.TabAction.back.rawValue == "back", "previous goes to the add-on as \"back\"")
-        // Picture-in-picture: a click shows the tab ("focus"), as the build
-        // before 1.2 did; the add-on's `pip` flag (always off from 1.2 on)
+        // Picture-in-picture: a click selects the tab and leaves the
+        // browser where it is ("focus", still); the add-on's `pip` flag (always off from 1.2 on)
         // gates nothing, and the app's own card has none.
         let pipTabs = ZigZagSupport.Tab.decodeList([["id": 1, "site": "a", "pip": false], ["id": 1000005, "site": "b"]])
         suite.expect(pipTabs.allSatisfy(\.takesPictureInPicture), "every browser tab's picture takes a click")
         let pipID = UUID()
         let shown = ZigZagSupport.pictureInPictureCommand(tab: 7)?.message(id: pipID)
-        suite.expect(shown?["type"] as? String == "focus" && shown?["tab"] as? Int == 7,
-                     "picture-in-picture shows the tab first")
+        suite.expect(shown?["type"] as? String == "focus" && shown?["tab"] as? Int == 7
+                     && shown?["still"] as? Bool == true,
+                     "picture-in-picture selects the tab first, without bringing the browser forward")
+        suite.expect(ZigZagSupport.Command.tab(7, .focus).message(id: pipID)["still"] == nil,
+                     "a click on a title does bring it forward")
         let zigZagShown = ZigZagSupport.pictureInPictureCommand(tab: nil)?.message(id: pipID)
         suite.expect(zigZagShown?["type"] as? String == "focus" && zigZagShown?["tab"] == nil, "else zig~zag's tab")
         suite.expect(ZigZagSupport.pictureInPictureCommand(tab: ZigZagSupport.appCardID) == nil
@@ -863,8 +912,11 @@ enum NotchZigZagTests {
         if let page = try? String(contentsOfFile: "../nowplaying-relay/src/page.js", encoding: .utf8) {
             let code = page.components(separatedBy: .newlines)
                 .map { $0.components(separatedBy: "// ")[0].lowercased() }.joined(separator: "\n")
-            suite.expect(!["youtube", "ytimg", "soundcloud", "zig-zag", "sailboat"].contains(where: code.contains),
-                         "page.js leaves the sites to their adapters")
+            suite.expect(!["youtube", "ytimg", "soundcloud", "zig-zag", "sailboat"].contains(where: code.contains)
+                         && !((try? String(contentsOfFile: "../nowplaying-relay/src/media.js", encoding: .utf8)) ?? "youtube")
+                            .components(separatedBy: .newlines).map { $0.components(separatedBy: "// ")[0].lowercased() }
+                            .contains { $0.contains("youtube") || $0.contains("soundcloud") },
+                         "page.js and media.js leave the sites to their adapters")
         }
         if let background = try? String(contentsOfFile: "../nowplaying-relay/src/background.js", encoding: .utf8),
            let media = try? String(contentsOfFile: "../nowplaying-relay/src/media.js", encoding: .utf8),
@@ -873,7 +925,7 @@ enum NotchZigZagTests {
             suite.expect(background.contains("message.tab") && background.contains("tabs: tabList()"),
                          "the add-on lists tabs and routes commands to one")
             suite.expect(background.contains("reconnectTabs"), "the add-on reconnects tabs already open")
-            for action in ["play", "pause", "toggle", "next", "thumb"] {
+            for action in ["play", "pause", "toggle", "next", "thumb", "action"] {
                 suite.expect(media.contains("case '\(action)'"), "any site handles \(action)")
             }
             suite.expect(kit.contains("nowplaying-relay:v2:retire") && zigZag.contains("kit.register('zig-zag.fm'")
@@ -939,7 +991,7 @@ enum NotchZigZagTests {
         for language in AppLanguage.allCases {
             let text = FeatureStrings.notchZigZag(language)
             let fields = Mirror(reflecting: text).children.compactMap { $0.value as? String }
-            suite.expect(fields.count == 50 && fields.allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
+            suite.expect(fields.count == 57 && fields.allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
                          "every zig~zag string is written in \(language.rawValue)")
         }
     }

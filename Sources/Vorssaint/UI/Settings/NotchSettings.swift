@@ -33,7 +33,6 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchZigZagEnabled) private var zigZagEnabled = true
     @AppStorage(DefaultsKey.notchZigZagPictureInPicture) private var zigZagPictureInPicture = true
     @AppStorage(DefaultsKey.notchBrowserTabs) private var browserTabs = true
-    @AppStorage(DefaultsKey.notchZigZagControls) private var zigZagControls = true
     @AppStorage(DefaultsKey.notchBrowserPlayKey) private var browserPlayKey = false
     @ObservedObject private var zigZag = ZigZagBridge.shared
     @AppStorage(DefaultsKey.notchQueueEnabled) private var queueEnabled = true
@@ -505,38 +504,29 @@ struct NotchSettings: View {
                     switchRow("playpause", zz.playKey, caption: zz.playKeyHint, isOn: $browserPlayKey)
                         .padding(.leading, settingsRowTextInset * 2)
                         .onChange(of: browserPlayKey) { ZigZagBridge.shared.syncWithPreferences() }
-                    if browserPlayKey, !permissions.accessibility {
-                        PermissionRow(kind: .accessibility).padding(.leading, settingsRowTextInset * 2)
-                    }
-                    // Which buttons the cards of the sites with their own support show.
-                    SettingsRow(symbol: "slider.horizontal.3", title: zz.cardButtons, caption: zz.cardButtonsHint) { EmptyView() }
+                }
+                // Everything about one site in one place.
+                SettingsRow(symbol: "square.stack", title: zz.enable, caption: zz.enableHint) { EmptyView() }
+                    .padding(.leading, settingsRowTextInset)
+                ForEach(ZigZagSupport.CardSite.allCases, id: \.self) { site in
+                    NotchSiteSettings(site: site, text: zz, cards: browserTabs)
                         .padding(.leading, settingsRowTextInset * 2)
-                    ForEach(ZigZagSupport.CardSite.allCases, id: \.self) { site in
-                        NotchCardButtonsRow(site: site, text: zz)
-                            .padding(.leading, settingsRowTextInset * 3)
-                    }
+                }
+                if browserTabs {
                     // The sites the add-on leaves out (it keeps the list).
                     SettingsRow(symbol: "eye.slash", title: zz.ignoredSites,
                                 caption: zigZag.ignoredSites.isEmpty ? zz.ignoredNone : zz.ignoredSitesHint) { EmptyView() }
-                        .padding(.leading, settingsRowTextInset * 2)
+                        .padding(.leading, settingsRowTextInset)
                     ForEach(zigZag.ignoredSites, id: \.self) { host in
                         NotchSiteRow(symbol: "globe", name: host) {
                             Button(zz.stopIgnoring) { zigZag.stopIgnoring(host) }
                         }
-                        .padding(.leading, settingsRowTextInset * 3)
+                        .padding(.leading, settingsRowTextInset * 2)
                     }
                 }
-                // Each site's own buttons, one switch per site.
-                SettingsRow(symbol: "point.topleft.down.to.point.bottomright.curvepath", title: zz.enable,
-                            caption: zz.enableHint) { EmptyView() }
-                    .padding(.leading, settingsRowTextInset)
-                ForEach(ZigZagSupport.CardSite.allCases, id: \.self) { site in
-                    NotchSiteControlsRow(site: site)
-                        .padding(.leading, settingsRowTextInset * 2)
-                }
-                // Picture-in-picture from a cover presses the browser's shortcut.
-                if zigZagControls, !permissions.accessibility {
-                    PermissionRow(kind: .accessibility).padding(.leading, settingsRowTextInset * 2)
+                // The play/pause key and picture-in-picture press keys.
+                if !permissions.accessibility {
+                    PermissionRow(kind: .accessibility).padding(.leading, settingsRowTextInset)
                 }
             }
         case .notifications:
@@ -1220,52 +1210,63 @@ private struct NotchSilhouetteSample: View {
     }
 }
 
-/// zig~zag mod: one site's card buttons, as two tick boxes.
-private struct NotchCardButtonsRow: View {
+/// zig~zag mod: one site's options in the island: its own buttons, and what
+/// its cards show.
+private struct NotchSiteSettings: View {
     let site: ZigZagSupport.CardSite
     let text: NotchZigZagStrings
+    /// Tabs show as cards, which the last two options are about.
+    let cards: Bool
+    @AppStorage private var controls: Bool
     @AppStorage private var jumps: Bool
     @AppStorage private var trackButtons: Bool
 
-    init(site: ZigZagSupport.CardSite, text: NotchZigZagStrings) {
+    init(site: ZigZagSupport.CardSite, text: NotchZigZagStrings, cards: Bool) {
         self.site = site
         self.text = text
+        self.cards = cards
+        _controls = AppStorage(wrappedValue: true, site.controlsKey)
         _jumps = AppStorage(wrappedValue: true, site.jumpsKey)
         _trackButtons = AppStorage(wrappedValue: true, site.trackButtonsKey)
     }
 
+    private var symbol: String {
+        switch site {
+        case .youTube: return "play.rectangle"
+        case .soundCloud: return "waveform"
+        case .zigZag: return "sailboat"
+        }
+    }
+
+    private var offers: String {
+        switch site {
+        case .youTube: return text.siteYouTube
+        case .soundCloud: return text.siteSoundCloud
+        case .zigZag: return text.siteZigZag
+        }
+    }
+
     var body: some View {
-        NotchSiteRow(symbol: "play.rectangle", name: site.name) {
-            HStack(spacing: 14) {
-                Toggle(text.cardJumps, isOn: $jumps)
-                Toggle(text.cardTrackButtons, isOn: $trackButtons)
+        VStack(alignment: .leading, spacing: 6) {
+            NotchSiteRow(symbol: symbol, name: site.name, caption: offers) {
+                Toggle(site.name, isOn: $controls).labelsHidden().toggleStyle(.switch)
             }
-            .toggleStyle(.checkbox)
-            .onChange(of: jumps) { ZigZagBridge.shared.syncWithPreferences() }
-            .onChange(of: trackButtons) { ZigZagBridge.shared.syncWithPreferences() }
+            if cards {
+                HStack(spacing: 14) {
+                    Toggle(text.cardJumps, isOn: $jumps)
+                    Toggle(text.cardTrackButtons, isOn: $trackButtons)
+                }
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .help(text.cardButtonsHint)
+                .padding(.leading, settingsRowTextInset)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("\(site.name): \(text.cardButtons)")
+            }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(site.name)
-    }
-}
-
-/// zig~zag mod: whether one site's own buttons show in the island.
-private struct NotchSiteControlsRow: View {
-    let site: ZigZagSupport.CardSite
-    @AppStorage private var shown: Bool
-
-    init(site: ZigZagSupport.CardSite) {
-        self.site = site
-        _shown = AppStorage(wrappedValue: true, site.controlsKey)
-    }
-
-    var body: some View {
-        NotchSiteRow(symbol: "play.rectangle", name: site.name) {
-            Toggle(site.name, isOn: $shown)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .onChange(of: shown) { ZigZagBridge.shared.syncWithPreferences() }
-        }
+        .onChange(of: controls) { ZigZagBridge.shared.syncWithPreferences() }
+        .onChange(of: jumps) { ZigZagBridge.shared.syncWithPreferences() }
+        .onChange(of: trackButtons) { ZigZagBridge.shared.syncWithPreferences() }
     }
 }
 
@@ -1275,6 +1276,7 @@ private struct NotchSiteControlsRow: View {
 private struct NotchSiteRow<Accessory: View>: View {
     let symbol: String
     let name: String
+    var caption: String?
     @ViewBuilder let accessory: () -> Accessory
 
     var body: some View {
@@ -1285,7 +1287,13 @@ private struct NotchSiteRow<Accessory: View>: View {
                 .frame(width: 26, height: 26)
                 .background(Color.accentColor.opacity(0.12),
                             in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            Text(name).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).lineLimit(1).truncationMode(.middle)
+                if let caption {
+                    Text(caption).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Spacer(minLength: 12)
             accessory()
         }

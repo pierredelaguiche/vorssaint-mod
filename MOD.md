@@ -5,7 +5,7 @@ feature on top: **browser media in the Dynamic Island**, through the
 [Now Playing Relay](../nowplaying-relay) add-on in Zen or Firefox. Every tab
 playing gets its own card and controls. Sites with an adapter in the add-on
 also get their own buttons through **site controls** (see below). zig~zag is
-the first such site; YouTube and SoundCloud are planned. In Settings
+the first such site; YouTube, YouTube Music and SoundCloud have theirs too. In Settings
 (Dynamic Island → Music) it is **Show browser media**, with two options:
 
 - **Tabs playing**: with two or more tabs playing (or played), the player
@@ -61,9 +61,12 @@ When zig~zag plays, with zig~zag controls on, the music player shows:
   - clicking a spot plays that release in zig~zag, as clicking its own map
     does.
 
-Picture-in-picture is on the covers: the player's cover and each card's
-thumbnail bring the tab forward and press the browser's shortcut, only once
-the browser is in front, then return you to the app you were on. Only a
+Picture-in-picture is on the covers: a click on the player's cover or a card's
+thumbnail selects the tab and presses the browser's shortcut there, while the
+browser stays in the background and on its Space. The browser comes forward
+only when the app cannot tell which of several windows has the tab, or the tab
+is not in the window you used last. Videos that float by themselves when you
+switch tabs are the browser's own setting (see the add-on's README). Only a
 click does this; the add-on's own `pip` flag gates nothing. A tab the add-on
 first only hears and then lists as a page keeps its card, place and
 pending play/pause. The player's title brings its tab (or app) forward.
@@ -134,8 +137,8 @@ install it over this one:
 
 The island does not know any site by name for its buttons. The add-on sends
 each site's extra buttons in one shape (`controls`: id, label, SF Symbol or
-the site's own icon, on/off for toggles). The island draws them between `«`
-and `»` and presses one by its id (`ZigZagSupport.SiteAction`,
+the site's own icon, on/off for toggles). The island draws them in one
+group (zig~zag's between its `«` and `»`) and presses one by its id (`ZigZagSupport.SiteAction`,
 `Command.action`). zig~zag's random button is the first: it is drawn with
 zig~zag's own sailboat. An add-on from before site controls still works: its
 `canShuffle` becomes the random button.
@@ -143,14 +146,29 @@ zig~zag's own sailboat. An add-on from before site controls still works: its
 Every tab carries its own `controls` (`Tab.actions`), so any site's row is the
 same view (`NotchZigZagRow`, drawn from `SiteControls`): below the player for
 the tab it follows, or in the tab's card while it plays, with the cards in one
-column. A button with `menu` goes in the `▾` menu. Settings has one switch per
-site (*Site controls*); zig~zag's keeps the key it always had
+column. A button with `menu` goes in the `▾` menu. Settings lists each site
+once (*Site controls*): its switch, and what its cards show; zig~zag's keeps the key it always had
 (`notchZigZagControls`).
 
 `modes` is only for a site's pick-one "what plays next" menu, since picking one
 also skips. Modes and the map come with the page the add-on leads with, which
-is zig~zag's. YouTube's and SoundCloud's adapters report no buttons yet, so
-their rows stay hidden until they do.
+is zig~zag's.
+
+What the sites give:
+
+- **YouTube**: autoplay, and loop and shuffle in a playlist, in one `▾` at the
+  end of the card's buttons, or below the lone player.
+- **YouTube Music** and **SoundCloud**: a row of like, shuffle and repeat, lit
+  when on. SoundCloud's are in the row rather than a `▾`, so their state shows.
+- Previous and next stay with the card's or player's own transport.
+- A card names the album when there is one. A song's square cover shows whole,
+  over a blur of itself, instead of a frame of its video.
+- While an ad plays, the card keeps the track and its cover and says *Ad
+  playing*; the progress bar waits.
+- The cover comes from the add-on as soon as it has loaded, for a lone tab too.
+  Vorssaint's lookup in the browser's session file stays the fallback when the
+  add-on is not connected.
+- A button the site did not take outlines its row in orange for 3 seconds.
 
 ## How it connects
 
@@ -221,41 +239,10 @@ macOS's own Control Center keeps its own choice; no app can change it.
 
 ## Roadmap
 
-Planned, not built yet. Each one needs the matching adapter in
-[Now Playing Relay](../nowplaying-relay) first (see its README, *Roadmap*).
+Everything planned for YouTube, YouTube Music and SoundCloud is built. Still to
+be confirmed by hand in Zen (the add-on's README, *Roadmap*, has the sites'
+own list):
 
-### YouTube and YouTube Music
-
-- **Cover at once.** Take the add-on's thumbnail as soon as the video starts,
-  and keep Vorssaint's session-file lookup as the fallback when the add-on is
-  not connected.
-- **Controls**: `«` and `»` drive the playlist or *Up next*. A `▾` menu
-  carries autoplay, loop and shuffle, drawn by the same view as zig~zag's
-  next modes.
-- **YouTube Music**: square album cover, artist and album, plus like,
-  repeat and shuffle.
-- **Picture-in-picture** on the cover, as for zig~zag; it is most useful
-  for YouTube videos.
-
-### SoundCloud
-
-- **Card**: cover (or the uploader's avatar), title and uploader, plus
-  play/pause, skip and the progress bar with seek.
-- **Extra buttons**: like, repeat and shuffle, in a `▾` menu.
-- **Embedded players** on other sites: covered by the add-on alone, since
-  they reach the island through Now Playing like any tab.
-
-### For both: from zig~zag controls to site controls
-
-- Started: extra buttons already come through site controls (see *Site
-  controls*). Next, make `NotchZigZagControls` a general **site controls** view, drawn from
-  what the add-on reports: the buttons a site has, its modes, and whether it
-  has a map. zig~zag becomes one site among several, keeping its map and
-  random button.
-- Settings: one switch per site under *Show browser media*, instead of the
-  single *zig~zag controls* item. Each site's strings go in every language,
-  like `NotchZigZagStrings.swift`.
-- Tests next to `Tests/NotchZigZagTests.swift`, with recorded add-on
-  messages for each site.
-- Keep the change inside the mod's own files and hooks (see *What the mod
-  changes*), so `update-mod.sh` still replays it on new Vorssaint releases.
+- picture-in-picture with the browser on another Space, with the add-on's
+  select-only `focus` (the app's half is tested in Zen);
+- the translations of the new strings, by someone who speaks each language.

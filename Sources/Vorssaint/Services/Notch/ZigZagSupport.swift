@@ -173,8 +173,10 @@ enum ZigZagSupport {
             hasModes = state.hasModes; mode = state.mode; modeLabel = state.modeLabel; hasMap = state.hasMap
         }
 
+        /// Previous and next stay with the transport beside the row, on the
+        /// card or in the player, rather than show twice.
         init(tab: Tab) {
-            canGoBack = tab.canGoBack; canGoNext = tab.canGoNext; actions = tab.actions
+            canGoBack = false; canGoNext = false; actions = tab.actions
         }
     }
 
@@ -238,6 +240,9 @@ enum ZigZagSupport {
         case tabButton(Int, String)
         /// A site ignored no more, by its name.
         case unignore(String)
+        /// A tab (nil: zig~zag's) selected in its window, for
+        /// picture-in-picture, with the browser left where it is.
+        case select(Int?)
 
         func message(id: UUID) -> [String: Any] {
             let command = { (action: String) -> [String: Any] in ["type": "command", "id": id.uuidString, "action": action] }
@@ -269,6 +274,9 @@ enum ZigZagSupport {
                 return command("mapClick").merging(point.fields) { $1 }
             case .mapLeave: return command("mapLeave")
             case .tab(let tab, .focus): return ["type": "focus", "id": id.uuidString, "tab": tab]
+            case .select(let tab):
+                let message: [String: Any] = ["type": "focus", "id": id.uuidString, "still": true]
+                return tab.map { message.merging(["tab": $0]) { $1 } } ?? message
             case .tab(let tab, .unload): return ["type": "unload", "id": id.uuidString, "tab": tab]
             case .tab(let tab, .ignore): return ["type": "ignore", "id": id.uuidString, "tab": tab]
             case .unignore(let host): return ["type": "unignore", "id": id.uuidString, "host": host]
@@ -287,6 +295,9 @@ enum ZigZagSupport {
             case .tab(let id, let action):
                 guard let local = ZigZagSupport.localID(id) else { return (nil, self) }
                 return (local.slot, .tab(local.id, action))
+            case .select(let id?):
+                guard let local = ZigZagSupport.localID(id) else { return (nil, self) }
+                return (local.slot, .select(local.id))
             case .thumb(let id, let width):
                 guard let local = ZigZagSupport.localID(id) else { return (nil, self) }
                 return (local.slot, .thumb(local.id, width: width))
@@ -320,13 +331,12 @@ enum ZigZagSupport {
     /// because nothing seemed to happen, undo the first. Every add-on knows
     /// play and pause.
     /// What a click on a cover or a card's picture sends before the app
-    /// presses the browser's picture-in-picture shortcut: "show this tab"
-    /// (selected, its window and the browser forward), as for zig~zag's own
-    /// tab when none is named. The add-on has no picture-in-picture command
+    /// presses the browser's picture-in-picture shortcut: "select this
+    /// tab" (its window and the browser stay where they are), as for
+    /// zig~zag's own tab when none is named. The add-on has no picture-in-picture command
     /// of its own; nothing but such a click sends it. Nil for the app's card.
     static func pictureInPictureCommand(tab: Int?) -> Command? {
-        guard let tab else { return .focus }
-        return tab == appCardID ? nil : .tab(tab, .focus)
+        tab == appCardID ? nil : .select(tab)
     }
 
     static func resolved(_ action: TabAction, for tab: Tab?) -> TabAction {
@@ -408,6 +418,18 @@ enum ZigZagSupport {
         var browserTab: Int? = nil
         /// The site's own buttons (the add-on's `controls` for the tab).
         var actions: [SiteAction] = []
+        var album: String? = nil
+        /// An ad plays over the track, which the tab still names.
+        var ad = false
+
+        /// The cover rather than a frame of the video: a song's video is
+        /// its cover drawn small, and an ad's is the ad.
+        var prefersCover: Bool { ad || (album != nil && artwork != nil) }
+
+        /// The site as a card names it.
+        var siteTitle: String {
+            site == "music.youtube.com" ? "YouTube Music" : CardSite(host: site)?.name ?? site
+        }
 
         /// A click on its picture tries picture-in-picture: every browser
         /// tab, whatever its `pip` says; never the app's own card.
@@ -447,7 +469,8 @@ enum ZigZagSupport {
                            folder: Folder(object["folder"]),
                            browserTab: (object["browserTab"] as? Int).flatMap { $0 >= 0 ? $0 : nil }
                                ?? (id >= heardBase ? id - heardBase : nil),
-                           actions: SiteAction.decodeList((object["controls"] as? [String: Any])?["actions"]))
+                           actions: SiteAction.decodeList((object["controls"] as? [String: Any])?["actions"]),
+                           album: text("album"), ad: object["ad"] as? Bool ?? false)
             }
         }
     }
@@ -498,7 +521,7 @@ enum ZigZagSupport {
     static func playback(of tab: Tab, bundle: String?, pid: Int32, at reportedAt: Date) -> NotchPlayback {
         let duration = tab.duration ?? 0
         var playback = NotchPlayback(
-            track: RadialNowPlayingSnapshot(title: tab.title, artist: tab.artist ?? tab.site, album: nil, artworkData: nil,
+            track: RadialNowPlayingSnapshot(title: tab.title, artist: tab.artist ?? tab.site, album: tab.album, artworkData: nil,
                                             appBundleIdentifier: bundle, appPID: pid),
             isPlaying: tab.playing, elapsed: tab.position ?? 0, duration: duration, rate: 1, sampledAt: reportedAt,
             canSeek: duration > 0)
@@ -858,9 +881,16 @@ enum ZigZagSupport {
     }
 
     /// Whether a card carries that row: while it plays (a paused card keeps
-    /// to play and next), with the cards in one column, as for the jumps.
+    /// to play and next), with the cards in one column, as for the jumps,
+    /// and with a button to put in it (see `cardMenu`).
     static func cardShowsSiteControls(_ tab: Tab, columns: Int, in defaults: UserDefaults = .standard) -> Bool {
-        columns == 1 && tab.playing && showsSiteControls(tab, in: defaults)
+        columns == 1 && tab.playing && tab.actions.contains { !$0.inMenu } && showsSiteControls(tab, in: defaults)
+    }
+
+    /// The buttons of a card whose site keeps them all in a menu (YouTube's):
+    /// one ▾ beside play and next, with no row of its own.
+    static func cardMenu(_ tab: Tab, in defaults: UserDefaults = .standard) -> [SiteAction] {
+        tab.playing && tab.actions.allSatisfy(\.inMenu) && showsSiteControls(tab, in: defaults) ? tab.actions : []
     }
 
     /// How many cards carry that row, which makes each one taller.

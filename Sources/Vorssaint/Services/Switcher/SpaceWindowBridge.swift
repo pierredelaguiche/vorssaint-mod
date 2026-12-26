@@ -694,6 +694,20 @@ enum SpaceWindowBridge {
         return postEventRecord(&psn, &record) == .success
     }
 
+    /// zig~zag mod: lets a background app's window take keys posted to its
+    /// process, with neither the app nor its Space coming forward. The press
+    /// misses the window; without it the app ignores the keys.
+    static func lendKeys(to windowID: CGWindowID, ownerPID: pid_t) -> Bool {
+        var psn = ProcessSerialNumber()
+        guard let processForPID, processForPID(ownerPID, &psn) == noErr,
+              postFocusRecord(windowID, ownerPID: ownerPID, gained: true) else { return false }
+        return postKeyPress(windowID, psn: &psn) == .delivered
+    }
+
+    static func endLentKeys(of windowID: CGWindowID, ownerPID: pid_t) {
+        postFocusRecord(windowID, ownerPID: ownerPID, gained: false)
+    }
+
     // MARK: - The user's "move a space" shortcut
 
     private typealias HotKeyValueFunction =
